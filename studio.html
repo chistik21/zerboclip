@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#111016">
+  <meta name="description" content="Zerboclip — редактор физики и музыки для вертикальных видео.">
+  <title>Zerboclip Studio</title>
+  <style>/* INLINE_CSS */</style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="#studio" class="brand" aria-label="Zerboclip — студия"><span class="brand-icon"><i data-icon="brand"></i></span><span>zerbo<strong>clip</strong><small>STUDIO</small></span></a>
+    <nav aria-label="Разделы">
+      <a href="#studio" class="top-tab active" id="nav-studio"><i data-icon="studio"></i><span>Студия</span></a>
+      <a href="#catalog" class="top-tab" id="nav-catalog"><i data-icon="grid"></i><span>Шаблоны</span></a>
+      <a href="#videos" class="top-tab" id="nav-videos"><i data-icon="film"></i><span>Экспорт</span></a>
+    </nav>
+    <button type="button" class="button top-generate primary" data-generate><i data-icon="export"></i><span>Экспорт MP4</span></button>
+  </header>
+  <main class="studio" id="studio">
+    <aside class="library">
+      <div class="side-head"><div><h2>Шаблоны</h2><p>Выбери сцену для видео</p></div><a href="#catalog" class="icon-btn" title="Открыть весь каталог" aria-label="Открыть весь каталог"><i data-icon="grid"></i></a></div>
+      <div class="quick-grid" id="quick-grid"></div>
+      <a href="#catalog" class="button secondary catalog-more">Все шаблоны <span id="template-count"></span><i data-icon="right"></i></a>
+      <div class="side-bottom">
+        <div class="side-head"><div><h2>Пресеты</h2><p>Настройки этой сцены</p></div></div>
+        <div class="preset-pair"><button class="button secondary" id="save-preset"><i data-icon="save"></i>Сохранить</button><button class="button secondary icon-btn" id="import-preset" aria-label="Импорт пресета" title="Импорт пресета"><i data-icon="upload"></i></button></div>
+        <input type="file" id="preset-file" accept=".json,application/json" hidden>
+        <div id="presets"></div>
+      </div>
+    </aside>
+
+    <section class="stage" aria-label="Предпросмотр">
+      <div class="stage-head">
+        <div class="scene-info"><span class="scene-category" id="scene-category">Кольца</span><h1 id="scene-name">Escape Rings</h1></div>
+        <button class="button secondary reroll" id="reroll" title="Новый seed симуляции"><i data-icon="shuffle"></i><span>Вариация</span></button>
+      </div>
+      <div class="stage-body">
+        <div class="canvas-wrap">
+          <canvas id="preview" width="360" height="640" aria-label="Вертикальный предпросмотр сцены"></canvas>
+        </div>
+      </div>
+      <div class="transport">
+        <button type="button" id="play" class="play icon-btn" title="Воспроизвести" aria-label="Воспроизвести"><i data-icon="play"></i></button>
+        <button type="button" id="restart" class="icon-btn" title="Вернуться в начало" aria-label="Вернуться в начало"><i data-icon="restart"></i></button>
+        <span id="clock">0:00</span>
+        <input type="range" id="seek" min="0" max="15" step="any" value="0" aria-label="Время предпросмотра">
+        <span id="end-clock">0:15</span>
+        <button type="button" id="mute" class="icon-btn" title="Звук предпросмотра" aria-label="Звук предпросмотра" aria-pressed="false"><i data-icon="volume"></i></button>
+      </div>
+      <div class="stage-foot"><span><i class="status-dot"></i><span id="studio-status" role="status">Предпросмотр готов</span></span><span id="facts">9:16 · 1080p · 60 FPS</span></div>
+    </section>
+
+    <section class="inspector" aria-label="Настройки проекта">
+      <div class="inspector-head"><h2>Настройки</h2><button id="reset" type="button" class="icon-btn" aria-label="Сбросить настройки шаблона" title="Сбросить настройки шаблона"><i data-icon="restart"></i></button></div>
+      <div class="inspect-tabs" role="tablist" aria-label="Группы настроек">
+        <button type="button" role="tab" data-tab="motion">Физика</button>
+        <button type="button" role="tab" data-tab="style" class="active" aria-selected="true">Стиль</button>
+        <button type="button" role="tab" data-tab="audio">Звук</button>
+        <button type="button" role="tab" data-tab="text">Текст</button>
+        <button type="button" role="tab" data-tab="output">Видео</button>
+      </div>
+      <div id="controls" class="inspect-body" role="tabpanel"></div>
+      <div class="inspect-footer"><button type="button" class="primary button" data-generate><i data-icon="export"></i>Сгенерировать видео</button></div>
+    </section>
+  </main>
+
+  <dialog class="surface" id="catalog-dialog">
+    <div class="dialog-head"><div><h2>Каталог шаблонов</h2><p>Кольца, физика, визуализаторы и механизмы</p></div><button type="button" class="icon-btn close-dialog" aria-label="Закрыть каталог"><i data-icon="close"></i></button></div>
+    <div class="catalog-tools"><label class="search"><i data-icon="search"></i><input type="search" id="catalog-search" placeholder="Найти шаблон" aria-label="Найти шаблон"></label><div id="groups" class="groups"></div></div>
+    <div class="full-grid" id="full-grid"></div>
+  </dialog>
+
+  <dialog class="surface export-dialog" id="export-dialog">
+    <div class="dialog-head"><div><h2>Экспорт видео</h2><p id="export-spec"></p></div><button type="button" class="icon-btn close-dialog" aria-label="Закрыть экспорт"><i data-icon="close"></i></button></div>
+    <div class="output-body">
+      <div class="render-status"><span id="export-status" role="status">Готово к генерации</span><strong id="percent">0%</strong></div>
+      <progress id="progress" value="0" max="100"></progress>
+      <div id="output-assets"></div>
+      <div id="export-actions"><button type="button" class="button secondary" id="cancel" hidden>Отменить</button><button type="button" class="button primary" id="generate-in-dialog"><i data-icon="export"></i>Сгенерировать видео</button></div>
+    </div>
+  </dialog>
+  <script>/* INLINE_JS */</script>
+</body>
+</html>
