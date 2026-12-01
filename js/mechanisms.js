@@ -6,8 +6,9 @@ const line=(x,y,x2,y2,w=7)=>({shape:'line',x,y,x2,y2,w});
 const modeCycle={press:2.35,stamp:1,roller:1.4,jaw:1.2,piston:1.7,gyratory:2.8,twin:1.85,compactor:4.2,lever:2.5,blade:1.9};
 
 export function machinery(w) {
-  const {s,t}=w,m=s.mode;
+  const {s}=w,m=s.mode;
   const period=m==='stamp'&&s.beatSync?60/s.bpm:modeCycle[m];
+  const t=w.t+w.motionPhase*period;
   const p=(t/period)%1, close=Math.pow(Math.sin(Math.PI*p),5);
   switch(m){
     case 'press':

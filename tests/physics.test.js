@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { templates,sceneSettings } from '../js/catalog.js';
-import { W,H,X,Y,STEP,createWorld,advance,rotateGap,gapHalf,endingTimes } from '../js/physics.js';
+import { W,H,X,Y,STEP,createWorld,advance,rotateGap,gapHalf,endingTimes,wrap } from '../js/physics.js';
 import { readMidi, trackTimeline } from '../js/audio.js';
 import { render } from '../js/render.js';
+import { formatNumber,ringCounterText,ringProgress,resultContent } from '../js/scoreboard.js';
 
 test('every catalog template is deterministic and finite',()=>{
   for(const {id} of templates){
@@ -25,15 +26,43 @@ test('gap permits outward passage, the solid arc reflects it',()=>{
     Object.assign(w.bodies[0],{x:X,y:Y,vx:975,vy:0});
     advance(w,.218);
     assert.equal(w.events.some(e=>e.kind==='gap'),gapFacesBall);
-    assert.equal(w.count,0,'a gap is audible before the ring is cleared');
+    assert.equal(w.count,0,'the approach is recorded before the ring is cleared');
     advance(w,.242);
     assert.equal(w.count,gapFacesBall?1:0);
     assert.ok(gapFacesBall?w.bodies[0].vx>0:w.bodies[0].vx<0);
     assert.ok(w.bodies[0].x>0&&w.bodies[0].x<W&&w.bodies[0].y>0&&w.bodies[0].y<H);
   }
 });
+test('consecutive exits increase speed and a bounce does not start a streak',()=>{
+  const s={...sceneSettings('escape'),rings:3,finale:false,spin:0,gravity:0,bounce:1,passBoost:50,streakBoost:90};
+  const run=angle=>{
+    const w=createWorld(s), b=w.bodies[0];
+    for(const ring of w.rings)ring.a=angle;
+    Object.assign(b,{x:X,y:Y,vx:440,vy:0});
+    const boostedExitSpeeds=[];
+    for(let tick=1;tick<=240;tick++){
+      const previous=w.count;
+      advance(w,tick*STEP);
+      if(w.count>previous){
+        advance(w,++tick*STEP);
+        boostedExitSpeeds.push(b.vx);
+      }
+    }
+    return {world:w,body:b,boostedExitSpeeds};
+  };
+  const open=run(0);
+  assert.equal(open.boostedExitSpeeds.length,3);
+  const [first,second,third]=open.boostedExitSpeeds;
+  assert.ok(first>650&&first<=660);
+  assert.ok(third>second&&second>first);
+  assert.ok(Math.abs(Math.abs(open.body.vx)-440)<.001);
+  const blocked=run(Math.PI);
+  assert.ok(blocked.world.events.some(e=>e.kind==='hit'));
+  assert.deepEqual(blocked.boostedExitSpeeds,[]);
+  assert.ok(Math.abs(Math.abs(blocked.body.vx)-440)<.001);
+});
 test('3000 Rings keeps thousands of collision walls beyond the rendered viewport',()=>{
-  const s=sceneSettings('mass'), w=createWorld(s,{drop:9.2});
+  const s={...sceneSettings('mass'),finishAll:false}, w=createWorld(s,{drop:9.2});
   const frameRadius=Math.hypot(W/2,H/2);
   assert.equal(w.rings.length,3000);
   assert.ok(w.rings.filter(r=>r.r>frameRadius).length>2800);
@@ -59,6 +88,7 @@ test('every ring in each escape template is distinct and clears through its own 
     const passed=w.events.filter(e=>e.kind==='break'), entered=w.events.filter(e=>e.kind==='gap');
     assert.deepEqual(passed.map(e=>e.i),w.rings.map(r=>r.i),id);
     assert.equal(passed.at(-1).p,1,id);
+    assert.deepEqual(passed.filter(e=>e.allRingsPassed),[passed.at(-1)],id);
     assert.ok(entered[0].t<passed[0].t,id);
   }
 });
@@ -69,7 +99,9 @@ test('the ring goal leaves all openings in place and completes once',()=>{
     assert.ok(w.rings.every(r=>r.half>0));
     advance(w,s.duration);
     assert.ok(w.count>w.goal,id);
-    assert.equal(w.events.filter(e=>e.kind==='break'&&e.p===1).length,1,id);
+    const target=w.events.filter(e=>e.kind==='break'&&e.p===1);
+    assert.equal(target.length,1,id);
+    assert.equal(target[0].allRingsPassed,undefined,id);
     assert.ok(w.rings[w.goal].dead,id);
   }
 });
@@ -84,7 +116,7 @@ test('dense ball has a fixed screen radius and the impact starts at the physical
   },{get:(o,k)=>o[k]??(()=>{})});
   for(const t of [0,4,9]){
     advance(w,t);arcs.length=0;render(g,w,{},true);
-    assert.equal(arcs.at(-1),s.ballSize);
+    assert.ok(arcs.includes(s.ballSize));
   }
   const hitWorld=createWorld(s);
   for(let i=0;i<240&&!hitWorld.impacts.length;i++)advance(hitWorld,(i+1)*STEP);
@@ -181,12 +213,14 @@ test('slightly staggered final openings keep a common passable lane for the last
   for(const id of ['mass','vortex','escape','maze','shatter','escapeRace']){
     const s={...sceneSettings(id),duration:60};
     const w=createWorld(s), ordinary=createWorld({...s,finale:false});
-    assert.deepEqual(endingTimes(s),{start:40,aligned:45,full:56});
+    assert.deepEqual(endingTimes(s),{start:40,aligned:45});
     advance(w,39.9);advance(ordinary,39.9);
     assert.deepEqual(w.events,ordinary.events);
     advance(w,45);
     const half=gapHalf(w,w.rings[0]);
     const angles=new Set();
+    const turn=rotateGap(w,w.rings[0],59)-rotateGap(w,w.rings[0]);
+    assert.ok(Math.abs(turn)>0);
     for(const ring of w.rings){
       const angle=rotateGap(w,ring);
       angles.add(angle);
@@ -194,13 +228,14 @@ test('slightly staggered final openings keep a common passable lane for the last
       const inner=w.dense?98:w.rings[0].r;
       assert.ok(inner*Math.sin(half-Math.abs(angle-w.ending.angle))>s.ballSize+s.thickness/2);
       assert.equal(gapHalf(w,ring),half);
-      assert.equal(rotateGap(w,ring,59),angle);
+      assert.ok(Math.abs(rotateGap(w,ring,59)-angle-turn)<1e-10);
+      assert.ok(inner*Math.sin(half-Math.abs(rotateGap(w,ring,59)-w.ending.angle))>s.ballSize+s.thickness/2);
     }
     assert.ok(angles.size>1);
     assert.equal(endingTimes({...s,finale:false}),null);
   }
   const short=endingTimes({...sceneSettings('mass'),duration:10});
-  assert.ok(short.start>4&&short.full<10);
+  assert.ok(short.start>4&&short.aligned<10);
 });
 
 test('corridor boundaries keep the same radial spacing curve even as the stack feeds inward',()=>{
@@ -212,5 +247,74 @@ test('corridor boundaries keep the same radial spacing curve even as the stack f
       const [a,b,c]=w.rings.slice(boundary-2,boundary+1);
       assert.ok(Math.abs((c.r-b.r)-(b.r-a.r)-.072)<1e-6);
     }
+  }
+});
+
+test('the scoreboard follows the actual ring inventory, with an optional smaller target',()=>{
+  const world=createWorld({...sceneSettings('mass'),dense:4321,passable:300,finishAll:false,streakBoost:0});
+  assert.equal(ringCounterText('remaining',ringProgress(world)),formatNumber(4321));
+  advance(world,.75);
+  assert.equal(ringProgress(world).remaining,4321-world.count);
+  assert.equal(resultContent(world),null);
+  world.s={...world.s,counterTarget:'goal',resultWhen:'success',resultText:'{passed}/{total}. Осталось {remaining} · {percent}%'};
+  assert.equal(ringProgress(world).total,300);
+  assert.equal(resultContent(world),null);
+  advance(world,world.s.duration);
+  assert.ok(world.count>=300);
+  assert.deepEqual(resultContent(world).lines,['300/300. Осталось 0 · 100%']);
+  world.s={...world.s,counterTarget:'all',resultWhen:'end'};
+  assert.ok(resultContent(world).lines[0].includes(formatNumber(4321)));
+  assert.notEqual(ringCounterText('percent',ringProgress(world)),'100%');
+});
+
+test('race lanes count each marble separately and the final card uses the lead',()=>{
+  const world=createWorld({...sceneSettings('escapeRace'),rings:20});
+  world.bodies[0].next=3;
+  world.bodies[1].next=8;
+  world.count=8;
+  world.t=world.s.duration;
+  assert.equal(ringCounterText('fraction',ringProgress(world,world.bodies[0])),'3 / 20');
+  assert.equal(ringCounterText('fraction',ringProgress(world,world.bodies[1])),'8 / 20');
+  assert.deepEqual(resultContent(world).lines,['Пройдено 8 из 20']);
+});
+
+test('random seeds change dense ring geometry and launch without changing the ring count',()=>{
+  const s=sceneSettings('mass');
+  const a=createWorld({...s,seed:11111}), b=createWorld({...s,seed:22222});
+  assert.equal(a.total,b.total);
+  assert.equal(a.bodies[0].r,b.bodies[0].r);
+  assert.ok(Math.abs(rotateGap(a,a.rings[0])-rotateGap(b,b.rings[0]))>.25);
+  advance(a,1.3);advance(b,1.3);
+  assert.ok(Math.hypot(a.bodies[0].x-b.bodies[0].x,a.bodies[0].y-b.bodies[0].y)>20);
+  const repeat=createWorld({...s,seed:11111});advance(repeat,1.3);
+  assert.deepEqual(a.events,repeat.events);
+  assert.deepEqual(a.bodies[0].trail,repeat.bodies[0].trail);
+});
+
+test('the finishing sweep physically clears each numbered arc before the deadline',()=>{
+  for(const [mode,duration,dense] of [['mass',15,3000],['mass',2,30000],['vortex',5.2,500],['maze',2,120],['escapeRace',2,120]]){
+    const s={...sceneSettings(mode),duration,dense,seed:12345,speed:.35};
+    const w=createWorld(s,null,false);
+    const radiusOf=e=>Math.hypot(e.x-X,e.y-Y);
+    let read=0;
+    for(let tick=1;tick<=Math.round(duration/STEP);tick++){
+      advance(w,tick*STEP);
+      for(;read<w.events.length;read++){
+        const e=w.events[read];
+        if(e.kind!=='break'||!w.finish?.rushing||e.actor!==w.finish.leader.i)continue;
+        const b=w.finish.leader, bound=b.r+s.thickness/2;
+        const threshold=radiusOf(e)+(w.dense?b.r:-b.r)-s.thickness/2;
+        assert.ok(w.rings[e.i].r<=threshold+.001,mode+' crosses the moving arc');
+        const direction=Math.atan2(e.y-Y,e.x-X);
+        const margin=gapHalf(w,w.rings[e.i])-Math.abs(wrap(direction-rotateGap(w,w.rings[e.i])));
+        assert.ok(margin>Math.asin(bound/(w.dense?98-s.thickness-3:w.rings[e.i].r))-.001,
+          mode+' physically fits the common opening');
+      }
+    }
+    const last=w.events.find(e=>e.allRingsPassed);
+    assert.ok(last&&last.t<duration-.1,mode);
+    assert.equal(w.count,w.total,mode);
+    const cleared=w.events.filter(e=>e.kind==='break'&&(mode!=='escapeRace'||e.actor===last.actor));
+    assert.equal(new Set(cleared.map(e=>e.i)).size,w.total,mode);
   }
 });

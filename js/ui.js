@@ -1,6 +1,7 @@
-import { templates, byId, groups, palettes, defaults, sceneSettings, ringModes, passableModes, ringCount, ringCountRange } from './catalog.js';
+import { templates, byId, groups, palettes, defaults, sceneSettings, ringModes, passableModes, ringCount, ringCountRange, scoreboardDefaults, titleKey, winnerModes } from './catalog.js';
 import { W,H,clamp,createWorld,advance,simulate } from './physics.js';
-import { render,watermarkLayout,makeMarkBitmap } from './render.js';
+import { formatNumber,ringProgress } from './scoreboard.js';
+import { render,textLayer,textPlacement,makeTextBitmap } from './render.js';
 import { analyze,mixAudio,readMidi,trackTimeline } from './audio.js';
 
 const $=id=>document.getElementById(id);
@@ -41,37 +42,79 @@ const select=(key,name,options)=>({key,name,options,type:'select'});
 const check=(key,name)=>({key,name,type:'checkbox'});
 const color=(key,name)=>({key,name,type:'color'});
 const words=(key,name,limit=110,type='text')=>({key,name,type,limit});
-const fonts=['Arial','Georgia','Verdana','Impact','Courier New','Trebuchet MS','Times New Roman','Custom'];
+const fonts=['Inter','Arial','Georgia','Verdana','Impact','Courier New','Trebuchet MS','Times New Roman','Custom'];
+const textFields=[
+  select('font','Шрифт',fonts.map(f=>[f,f==='Custom'?'Загруженный шрифт':f])),
+  range('markSize','Размер',8,160,1,' px'),range('opacity','Прозрачность',0,100,1,'%'),color('markColor','Цвет текста'),
+  check('bold','Жирный'),range('outline','Толщина обводки',0,12,.5,' px'),color('outlineColor','Цвет обводки'),
+  range('shadow','Тень',0,25,1),range('markGlow','Свечение текста',0,35,1),range('spacing','Межбуквенный интервал',-2,15,.5,' px'),
+  range('markX','Положение по X',0,100,1,'%'),range('markY','Положение по Y',0,100,1,'%'),
+  select('markAnim','Появление',[['none','Без анимации'],['fade','Плавное'],['rise','Подъём'],['zoom','Приближение']]),
+  check('markItalic','Курсив'),
+  select('markAlign','Выравнивание',[['left','Слева'],['center','По центру'],['right','Справа']]),
+  select('markCase','Регистр',[['natural','Как введено'],['upper','ПРОПИСНЫЕ'],['lower','строчные']]),
+  range('markWidth','Ширина блока',15,100,1,'%'),range('markLineHeight','Межстрочный интервал',70,220,1,'%'),
+  range('markAngle','Поворот',-180,180,1,'°'),
+  check('markGradient','Градиент текста'),color('markColor2','Второй цвет'),range('markGradientAngle','Угол градиента',0,360,1,'°'),
+  color('markShadowColor','Цвет тени'),range('markShadowX','Смещение тени по X',-30,30,1,' px'),
+  range('markShadowY','Смещение тени по Y',-30,30,1,' px'),
+  range('markBoxOpacity','Прозрачность подложки',0,100,1,'%'),color('markBoxColor','Цвет подложки'),
+  range('markPadding','Отступы подложки',0,48,1,' px'),range('markRadius','Скругление подложки',0,50,1,' px'),
+  number('markStart','Начало показа, с',0,3600,.1),number('markEnd','Конец показа, с (0 — до конца)',0,3600,.1),
+  number('markAnimTime','Длительность появления, с',.05,30,.05),
+  select('markExit','Исчезновение',[['none','Без анимации'],['fade','Плавное'],['rise','Подъём'],['zoom','Уменьшение']]),
+  number('markExitTime','Длительность исчезновения, с',.05,30,.05)
+];
+const textKeys=new Set(textFields.flatMap(({key})=>[key,titleKey(key)]));
+const scoreboardKeys=Object.keys(scoreboardDefaults);
+const hudStyleFields=prefix=>[
+  range(prefix+'Size','Размер текста',12,115,1,' px'),color(prefix+'Color','Цвет текста'),
+  range(prefix+'Opacity','Непрозрачность текста',0,100,1,'%'),
+  range(prefix+'X','Положение по X',0,100,1,'%'),
+  range(prefix+'Y',prefix==='counter'?'Положение по Y (0 — авто)':'Положение по Y',0,100,1,'%'),
+  color(prefix+'BoxColor','Цвет подложки'),
+  range(prefix+'Background','Непрозрачность подложки',0,100,1,'%')
+];
 const fields=[
   range('balls','Количество шариков',1,40,1),range('ballSize','Размер шарика',4,32,1,' px'),
   range('speed','Скорость',.35,2.5,.05,'×'),range('gravity','Гравитация',0,1100,5),range('bounce','Упругость',.48,1.10,.01),
+  range('passBoost','Ускорение после прохода',0,100,5,'%'),
+  range('streakBoost','Дополнительный разгон за стрик',0,150,5,'%'),
   range('rings','Количество колец',2,42,1),number('dense','Количество колец',ringCountRange.min,ringCountRange.max,1),
   number('corridor','Колец подряд в одном проходе',1,30000,1),
   number('passable','Колец для прохождения',0,ringCountRange.max,1),
   range('thickness','Толщина колец',.5,12,.1,' px'),range('gap','Размер прохода',18,135,1,'°'),
   range('spin','Скорость вращения',0,3,.05),select('direction','Направление',[[1,'По часовой'],[-1,'Против часовой']]),
-  number('seed','Seed',1,2147483647,1),words('names','Имена через запятую',250),
+  number('seed','Номер вариации (seed)',1,2147483647,1),words('names','Имена через запятую',250),
   select('palette','Палитра',Object.keys(palettes).map(p=>[p,p])),
   select('material','Материал',[['glass','Стекло'],['flat','Плоский'],['matte','Матовый'],['chrome','Хром']]),
-  color('background','Цвет фона'),range('particles','Частицы',0,100,1,'%'),range('glow','Свечение',0,100,1,'%'),
+  color('background','Цвет фона'),range('particles','Частицы',0,100,1,'%'),range('glow','Свечение шарика',0,100,1,'%'),range('ringGlow','Неоновое свечение колец',0,100,1,'%'),
   range('trail','Шлейф',0,100,1,'%'),range('blur','Размытие движения',0,100,1,'%'),
   check('rainbow','Радужный цикл'),check('rgb','RGB-разделение'),check('shock','Ударные волны'),check('stars','Звёзды на фоне'),
   check('flash','Вспышка'),check('shake','Тряска камеры'),check('glitch','Глитч'),check('lightning','Молнии'),
   select('music','Музыка',[['beat','Синтетический бит'],['file','Свой трек'],['none','Без музыки']]),
-  range('initialGain','Начальная громкость',0,100,1,'%'),range('finalGain','Конечная громкость',0,100,1,'%'),
-  range('bass','Подъём баса',0,15,.5,' dB'),range('muffle','Приглушение',0,100,1,'%'),range('reveal','Скорость раскрытия',0,100,1,'%'),
+  range('initialGain','Громкость внутри (от открытой)',30,100,1,'%'),range('finalGain','Громкость при проходе',0,100,1,'%'),
+  range('bass','Подъём баса',0,15,.5,' dB'),range('muffle','Звук за стенкой',0,100,1,'%'),range('reveal','Скорость раскрытия',0,100,1,'%'),
   number('trim','От начала трека, с',0,3600,.1),number('trimLength','Длина фрагмента, с (0 — до конца)',0,3600,.1),
   check('hits','Звуки столкновений'),check('breaks','Звуки разрушения'),check('midi','MIDI-ноты на столкновениях'),
   check('beatSync','Синхронизация с битами'),number('bpm','Темп встроенного бита, BPM',55,230,1),
-  number('drop','Момент дропа, с (0 — авто)',0,60,.1),words('title','Заголовок внутри видео',105),check('counter','Счётчик и результат'),
+  number('drop','Момент дропа, с (0 — авто)',0,60,.1),words('title','Заголовок внутри видео',400,'textarea'),check('counter','Показывать счётчик'),
+  select('counterTarget','Какие кольца считать',[['all','Все кольца сцены'],['goal','Только заданную цель']]),
+  select('counterFormat','Формат числа',[['remaining','Осталось'],['passed','Пройдено'],['fraction','Пройдено / всего'],['percent','Процент']]),
+  words('counterLabel','Подпись счётчика',70),check('counterBar','Полоса прогресса'),
+  check('counterHideOnResult','Скрывать счётчик при показе результата'),
+  ...hudStyleFields('counter'),
+  check('result','Показывать результат'),
+  select('resultWhen','Когда показать',[['end','Перед концом видео'],['success','После достижения цели']]),
+  number('resultSeconds','Показывать за сколько секунд до конца',.1,60,.1),
+  words('resultTitle','Заголовок результата',70),words('resultText','Текст результата',260,'textarea'),
+  ...hudStyleFields('result'),
   check('watermark','Добавить водяной знак'),words('markText','Текст водяного знака',400,'textarea'),
-  select('font','Шрифт',fonts.map(f=>[f,f==='Custom'?'Загруженный шрифт':f])),
-  range('markSize','Размер',12,100,1,' px'),range('opacity','Прозрачность',0,100,1,'%'),color('markColor','Цвет текста'),
-  check('bold','Жирный'),range('outline','Толщина обводки',0,12,.5,' px'),color('outlineColor','Цвет обводки'),
-  range('shadow','Тень',0,25,1),range('markGlow','Свечение текста',0,35,1),range('spacing','Межбуквенный интервал',-2,15,.5,' px'),
-  range('markX','Положение по X',0,100,1,'%'),range('markY','Положение по Y',0,100,1,'%'),
-  select('markAnim','Появление',[['none','Без анимации'],['fade','Плавное'],['rise','Подъём']]),
-  check('finale','Выровнять кольца и раскрыть трек к финалу'),number('duration','Длительность, с',2,60,1),check('matchTrack','Длина видео под трек'),
+  ...textFields,...textFields.map(f=>({...f,key:titleKey(f.key)})),
+  range('finaleSpin','Вращение в финале',0,100,1,'%'),
+  check('finishAll','Пройти все кольца к концу'),
+  check('finale','Выровнять отверстия к финалу'),number('duration','Длительность, с',2,60,1),check('matchTrack','Длина видео под трек'),
+  check('freshSeed','Новая вариация при каждом экспорте'),
   select('resolution','Разрешение',[[360,'360 × 640'],[540,'540 × 960'],[720,'720 × 1280'],[1080,'1080 × 1920']]),
   select('fps','Частота кадров',[[24,'24 FPS'],[30,'30 FPS'],[60,'60 FPS']]),range('bitrate','Битрейт видео',.5,24,.5,' Мбит/с'),
   select('quality','Качество',[['small','Быстрый рендер'],['balanced','Сбалансированное'],['high','Высокое']]),
@@ -90,14 +133,19 @@ function constrain(f,v){
 }
 function clean(input){
   const s=sceneSettings(byId[input?.mode]?.id||'escape');
-  for(const f of fields)if(input&&Object.hasOwn(input,f.key))s[f.key]=constrain(f,input[f.key]);
+  for(const f of fields)if(input&&Object.hasOwn(input,f.key)){
+    const value=f.key==='initialGain'&&input.initialGain===12?defaults.initialGain:input[f.key];
+    s[f.key]=constrain(f,value);
+  }
   s.passable=Math.min(s.passable,ringCount(s));
+  if(input?.counter===false&&!Object.hasOwn(input,'result'))s.result=false;
   return s;
 }
 let s=clean(loadLocal('settings',{})), tab='style', asset={}, motion=null, world=null, playTime=.27, play=false, muted=false;
 let videoDuration=s.duration;
-let ctx, currentSource, destination, syncStart=0, syncTime=0, playbackRequest=0, revision=0, prepared=null, markSequence=0;
+let ctx, currentSource, destination, syncStart=0, syncTime=0, playbackRequest=0, revision=0, prepared=null, textSequence={title:0,mark:0};
 let job=null, history=[], variations=1;
+const usedSeeds=new Set();
 let presets=loadLocal('presets',[]);
 if(!Array.isArray(presets))presets=[];
 const canvas=$('preview'), paint=canvas.getContext('2d',{alpha:false});
@@ -120,18 +168,24 @@ function syncControls(){
   $('seek').max=videoDuration;
   $('export-spec').textContent=s.resolution+' × '+Math.round(s.resolution*16/9)+' · '+s.fps+' FPS · '+durationLabel(videoDuration)+' · H.264 + AAC';
   syncDurationControl();
+  const finish=$('setting-finishAll');
+  if(finish)finish.disabled=!s.finale;
   const goal=$('setting-passable');
   if(goal){goal.max=ringCount(s);goal.value=s.passable;}
+  syncScoreboardControls();
+  const seed=$('setting-seed');if(seed)seed.value=s.seed;
   document.querySelectorAll('.card[data-mode]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.mode===s.mode)));
-  canvas.classList.toggle('movable',Boolean(s.watermark&&s.markText.trim()));
+  canvas.classList.toggle('movable',Boolean(s.title.trim()||s.watermark&&s.markText.trim()));
 }
-function updateMark(){
-  const request=++markSequence;
-  makeMarkBitmap(s,asset.fontFamily).then(mark=>{
-    if(request!==markSequence){mark?.image.close();return;}
-    const old=asset.markBitmap;
-    asset.markBitmap=mark;old?.image.close();paintFrame();
-  }).catch(()=>{asset.markBitmap?.image.close();asset.markBitmap=null;});
+function updateTextBitmaps(layers=['title','mark']){
+  for(const layer of layers){
+    const request=++textSequence[layer], key=layer+'Bitmap';
+    asset[key]?.image.close();asset[key]=null;
+    makeTextBitmap(s,asset,layer).then(bitmap=>{
+      if(request!==textSequence[layer]){bitmap?.image.close();return;}
+      asset[key]=bitmap;paintFrame();
+    }).catch(()=>{if(request===textSequence[layer])paintFrame();});
+  }
 }
 function paintFrame(){
   if(!world)return;
@@ -216,7 +270,7 @@ function field(key){
   const f=defs[key], v=s[key], label='<span>'+escape(f.name)+'</span>';
   const base='data-key="'+key+'" id="setting-'+key+'"';
   if(f.type==='select'){
-    const options=f.options.map(([k,name])=>'<option value="'+escape(k)+'"'+(k===v?' selected':'')+(key==='font'&&k==='Custom'&&!asset.fontFamily?' disabled':'')+'>'+escape(name)+'</option>').join('');
+    const options=f.options.map(([k,name])=>'<option value="'+escape(k)+'"'+(k===v?' selected':'')+(k==='Custom'&&(key==='font'&&!asset.fontFamily||key===titleKey('font')&&!asset.titleFontFamily)?' disabled':'')+'>'+escape(name)+'</option>').join('');
     return '<label class="field">'+label+'<select '+base+'>'+options+'</select></label>';
   }
   if(f.type==='checkbox'){
@@ -239,15 +293,68 @@ function denseControl(){
 function fileInput(id,label,accept,filename='',multiple=false){
   return '<label class="button secondary file-btn">'+icon('upload')+'<span>'+label+'</span><input id="'+id+'" type="file" accept="'+accept+'"'+(multiple?' multiple':'')+'></label>'+(filename?'<small class="file-name">'+escape(filename)+'</small>':'');
 }
+const textSections=[
+  ['Шрифт и строки','font','markSize','bold','markItalic','markCase','markAlign','markWidth','spacing','markLineHeight'],
+  ['Цвет и эффекты','markColor','opacity','markGradient','markColor2','markGradientAngle','outline','outlineColor','markGlow','shadow','markShadowColor','markShadowX','markShadowY'],
+  ['Подложка','markBoxOpacity','markBoxColor','markPadding','markRadius'],
+  ['Положение','markX','markY','markAngle'],
+  ['Время и анимация','markStart','markEnd','markAnim','markAnimTime','markExit','markExitTime']
+];
+let editingText='title';
+const textPanel=(name,body,open=false)=>'<details class="text-options"'+(open?' open':'')+
+  '><summary>'+name+'</summary>'+body+'</details>';
+const hudStyle=(prefix)=>fieldsHTML(...hudStyleFields(prefix).map(f=>f.key));
+function scoreboardControls(layer){
+  const rings=passableModes.has(s.mode);
+  if(layer==='counter'){
+    if(!rings&&s.mode!=='elimination'&&s.mode!=='war'&&s.mode!=='score')return '<p>В этой сцене нет счётчика.</p>';
+    const ringOptions=rings?fieldsHTML('counterTarget','counterFormat','counterBar','counterHideOnResult')+
+      '<p id="counter-total"></p>':'';
+    const options=rings||s.mode==='elimination'?field('counterLabel')+textPanel('Оформление',hudStyle('counter')):'';
+    return field('counter')+ringOptions+options;
+  }
+  if(!rings&&!winnerModes.has(s.mode))return '<p>В этой сцене нет результата.</p>';
+  const timing=rings?field('resultWhen')+'<div id="result-timing"'+(s.resultWhen==='end'?'':' hidden')+'>'+field('resultSeconds')+'</div>':'';
+  return field('result')+timing+fieldsHTML('resultTitle','resultText')+
+    '<p>Пустой текст — автоматический. '+(rings?
+      'Подстановки: {passed} — пройдено, {total} — всего, {remaining} — осталось, {percent} — процент.':'')+
+      (winnerModes.has(s.mode)?' {winner} — имя победителя.':'')+'</p>'+
+    textPanel('Оформление',hudStyle('result'))+
+    '<button type="button" class="button secondary" id="preview-result">Перейти к концу ролика</button>';
+}
+function textControls(){
+  const layers=[['title','Заголовок'],['mark','Водяной знак'],['counter','Счётчик'],['result','Результат']];
+  const buttons=layers.map(([key,label])=>
+    '<button type="button" class="button secondary" data-text-layer="'+key+'" aria-pressed="'+(key===editingText)+'">'+label+'</button>').join('');
+  const header=section('Слой текста','<div class="pair text-layers">'+buttons+'</div>');
+  const label=layers.find(([key])=>key===editingText)[1];
+  if(editingText==='counter'||editingText==='result')return header+section(label,scoreboardControls(editingText));
+  const isTitle=editingText==='title';
+  const editor=textSections.map(([name,...keys],i)=>{
+    const file=i===0?fileInput(isTitle?'title-font-file':'font-file','Загрузить TTF / OTF / WOFF2','.ttf,.otf,.woff,.woff2',
+      isTitle?asset.titleFontName:asset.fontName)+'<div class="font-sample" id="font-sample"></div>':'';
+    return textPanel(name,fieldsHTML(...keys.map(key=>isTitle?titleKey(key):key))+file,i===0);
+  }).join('');
+  return header+section(label,isTitle?
+    field('title')+editor:field('watermark')+(s.watermark?field('markText')+editor:''))+
+    '<p class="text-help">Перетащите надпись прямо на видео. Время появления и исчезновения задаётся от начала ролика.</p>';
+}
+function syncScoreboardControls(){
+  const total=$('counter-total');
+  if(total&&world)total.textContent='Колец в счёте: '+formatNumber(ringProgress(world).total)+' из '+formatNumber(world.total);
+  const timing=$('result-timing');
+  if(timing)timing.hidden=s.resultWhen!=='end';
+}
 function applyTab(){
   const controls=$('controls');let html='';
   document.querySelectorAll('[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===tab);b.setAttribute('aria-selected',String(b.dataset.tab===tab));});
   if(tab==='motion'){
     const pattern=['spiro','mandala','spectrum','pulse','piano','machine','poly'].includes(s.mode);
-    if(!pattern||s.mode==='poly')html+=section('Шарики',s.mode==='poly'?field('balls'):fieldsHTML('balls','ballSize','speed','gravity','bounce'));
+    if(!pattern||s.mode==='poly')html+=section('Шарики',s.mode==='poly'?field('balls'):
+      fieldsHTML('balls','ballSize','speed','gravity','bounce')+(passableModes.has(s.mode)?fieldsHTML('passBoost','streakBoost'):''));
     if(ringModes.has(s.mode)){
       const dense=s.mode==='mass'||s.mode==='vortex', closed=['bounce','shrink'].includes(s.mode);
-      const goal=passableModes.has(s.mode)?field('passable')+'<p>Это цель для счётчика. У всех колец остаются отверстия. 0 — пройти все.</p>':'';
+      const goal=passableModes.has(s.mode)?field('passable')+'<p>Это цель для счётчика в режиме «Только заданная цель». 0 — все кольца сцены.</p>':'';
       html+=section('Кольца',(dense?denseControl()+field('corridor'):closed||s.mode==='elimination'?'':field('rings'))+goal+field('thickness')+(closed?'':fieldsHTML('gap','spin','direction')));
     }
     if(['thread','royale','photo','triangle','fusion','battle','escapeRace','race','score','war','elimination'].includes(s.mode)){
@@ -258,35 +365,40 @@ function applyTab(){
     const swatches=Object.entries(palettes).map(([name,[a,b,c]])=>'<button class="swatch" type="button" data-palette="'+name+'" aria-pressed="'+(name===s.palette)+'"><span class="swatch-bar" style="background:linear-gradient(105deg,hsl('+a+' 88% 62%),hsl('+b+' 87% 66%),hsl('+c+' 84% 60%))"></span>'+name+'</button>').join('');
     html=section('Палитра','<div class="palette-grid">'+swatches+'</div>')+section('Оформление',fieldsHTML('material','background')+
       '<div class="pair">'+fileInput('background-file','Загрузить фон','image/*',asset.backgroundName)+(asset.background?'<button class="button secondary" id="clear-bg">Убрать</button>':'')+'</div>')+
-      section('Эффекты',fieldsHTML('glow','trail','particles','blur','shock','stars','rainbow','rgb','lightning','flash','shake','glitch'));
+      section('Эффекты',(ringModes.has(s.mode)?field('ringGlow'):'')+fieldsHTML('glow','trail','particles','blur','shock','stars','rainbow','rgb','lightning','flash','shake','glitch'));
   } else if(tab==='audio'){
     html=section('Источник',fieldsHTML('music','bpm')+fileInput('audio-file','Загрузить MP3 / WAV','audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac',asset.audioName)+
       (s.music==='file'?fieldsHTML('trim','trimLength'):''));
     html+=section('Раскрытие трека',fieldsHTML('initialGain','finalGain','bass','muffle','reveal')+
-      '<p>При входе шарика в отверстие трек сразу становится громче, чище и басистее. Между проходами эффект плавно спадает.</p>');
+      (['bounce','shrink'].includes(s.mode)?
+        '<p>В замкнутом кольце трек слышен весь ролик, с приглушёнными высокими частотами.</p>':
+        '<p>Внутри кольца трек слышен, как за стенкой. На проходах возвращаются громкость и высокие частоты. После последнего кольца звук остаётся открытым.</p>'));
     html+=section('Синхронизация',fieldsHTML('beatSync','drop','hits','breaks','midi')+fileInput('midi-file','Загрузить MIDI','.mid,.midi,audio/midi',asset.midiName));
   } else if(tab==='text'){
-    html=section('Текст сцены',fieldsHTML('title','counter'))+section('Водяной знак',field('watermark')+
-      (s.watermark?fieldsHTML('markText','font')+fileInput('font-file','Загрузить TTF / OTF / WOFF2','.ttf,.otf,.woff,.woff2',asset.fontName)+
-      '<div class="font-sample" id="font-sample">Твой текст</div>'+fieldsHTML('markSize','markColor','opacity','bold','outline','outlineColor','shadow','markGlow','spacing','markX','markY','markAnim')+
-      '<p>Для перемещения перетащите текст прямо на предпросмотре.</p>':''));
+    html=textControls();
   } else {
-    html=section('Параметры MP4',fieldsHTML('matchTrack','duration')+'<p id="duration-note" role="status"></p>'+(passableModes.has(s.mode)?field('finale'):'')+fieldsHTML('resolution','fps','bitrate','quality','exportEngine')+
+    html=section('Параметры MP4',fieldsHTML('matchTrack','duration')+'<p id="duration-note" role="status"></p>'+(passableModes.has(s.mode)?fieldsHTML('finale','finaleSpin','finishAll'):'')+fieldsHTML('resolution','fps','bitrate','quality','exportEngine')+field('freshSeed')+
       '<label class="field"><span>Количество вариаций</span><select id="variant-count"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>'+
-      '<p>Разные seed для нескольких версий. Видеокодек H.264, аудиокодек AAC.</p>');
+      '<p>Выключите новую вариацию, чтобы экспортировать текущий предпросмотр. В серии каждый дополнительный ролик получает свой номер.</p>');
   }
   controls.innerHTML=html;
-  fillIcons(controls);syncFontSample();
+  fillIcons(controls);syncFontSample();syncScoreboardControls();
   syncDurationControl();
+  const finish=$('setting-finishAll');
+  if(finish)finish.disabled=!s.finale;
   if($('variant-count'))$('variant-count').value=variations;
 }
 function syncFontSample(){
   const el=$('font-sample');if(!el)return;
-  el.style.fontFamily=s.font==='Custom'?asset.fontFamily||'Arial':s.font;
-  el.style.fontWeight=s.bold?'700':'400';el.style.color=s.markColor;el.textContent=s.markText.trim()||'Твой текст · Aa';
+  const layer=textLayer(s,editingText,asset);
+  el.style.fontFamily=layer.font==='Custom'?layer.fontFamily||'Arial':layer.font;
+  el.style.fontWeight=layer.bold?'700':'400';el.style.fontStyle=layer.markItalic?'italic':'normal';
+  el.style.color=layer.markColor;
+  el.style.textTransform=layer.markCase==='upper'?'uppercase':layer.markCase==='lower'?'lowercase':'none';
+  el.textContent=layer.text.trim()||'Твой текст · Aa';
 }
-const physicsKeys=new Set(['balls','ballSize','speed','gravity','bounce','rings','dense','corridor','passable','thickness','gap','spin','direction','seed','duration','finale','matchTrack','fps','bpm','drop','beatSync','music','trim','trimLength','midi']);
-const visualOnly=new Set(['title','counter','palette','material','background','glow','trail','blur','shock','flash','shake','rgb','rainbow','stars','glitch','lightning','names']);
+const physicsKeys=new Set(['balls','ballSize','speed','passBoost','streakBoost','gravity','bounce','rings','dense','corridor','passable','thickness','gap','spin','direction','seed','duration','finale','finaleSpin','finishAll','matchTrack','fps','bpm','drop','beatSync','music','trim','trimLength','midi']);
+const visualOnly=new Set([...scoreboardKeys,'palette','material','background','glow','ringGlow','trail','blur','shock','flash','shake','rgb','rainbow','stars','glitch','lightning','names']);
 function update(key,value,soft=false){
   const parsed=constrain(defs[key],value);
   const next=key==='passable'?Math.min(parsed,ringCount(s)):parsed;
@@ -297,8 +409,10 @@ function update(key,value,soft=false){
   else if(visualOnly.has(key))paintFrame();
   else if(key==='particles'){resetWorld(playTime,false);}
   else if(['hits','breaks','initialGain','finalGain','bass','muffle','reveal'].includes(key)){revision++;prepared=null;if(play){stopPlayback();startPlayback();}}
-  if(key.startsWith('mark')||['watermark','font','outline','outlineColor','shadow','spacing','bold','opacity','resolution'].includes(key)){
-    if(!['markX','markY','markAnim','opacity'].includes(key))updateMark();else paintFrame();
+  if(textKeys.has(key)||['title','markText','watermark','resolution'].includes(key)){
+    const layers=key==='resolution'?['title','mark']:[key.startsWith('title')?'title':'mark'];
+    if(/(?:Mark|mark)(?:X|Y|Angle|Anim(?:Time)?|Start|End|Exit(?:Time)?)$/.test(key)||key==='opacity'||key===titleKey('opacity'))paintFrame();
+    else{updateTextBitmaps(layers);paintFrame();}
     syncFontSample();
   }
   const out=$('value-'+key);if(out)out.textContent=next+defs[key].suffix;
@@ -335,14 +449,17 @@ $('controls').addEventListener('change',async e=>{
     if(e.target.id==='midi-file'){
       asset.midi=readMidi(await file.arrayBuffer());asset.midiName=file.name;s={...s,midi:true};invalidate();safeStatus('MIDI загружен');
     }
-    if(e.target.id==='font-file'){
+    if(e.target.id==='font-file'||e.target.id==='title-font-file'){
       if(file.size>16*1024*1024)throw Error('Выберите шрифт до 16 МБ');
+      const layer=e.target.id==='title-font-file'?'title':'mark';
+      const key=layer==='title'?'titleFont':'font';
       const fontFamily='ZerboclipFont'+Date.now();
       const face=new FontFace(fontFamily,await file.arrayBuffer());
       await face.load();document.fonts.add(face);
-      if(asset.fontFace)document.fonts.delete(asset.fontFace);
-      asset.fontFace=face;asset.fontFamily=fontFamily;asset.fontName=file.name;s={...s,font:'Custom'};
-      updateMark();safeStatus('Шрифт загружен');
+      if(asset[key+'Face'])document.fonts.delete(asset[key+'Face']);
+      asset[key+'Face']=face;asset[key+'Family']=fontFamily;asset[key+'Name']=file.name;
+      s={...s,[layer==='title'?titleKey('font'):'font']:'Custom'};
+      updateTextBitmaps([layer]);paintFrame();safeStatus('Шрифт загружен');
     }
     if(e.target.id==='background-file'){
       const bg=await openImage(file);
@@ -382,16 +499,22 @@ $('controls').addEventListener('click',e=>{
   }
   if(e.target.closest('#clear-bg')){asset.background?.close();asset.background=null;asset.backgroundName='';paintFrame();applyTab();}
 });
-function randomSeed(){return 1+Math.random()*2147483646|0;}
+function randomSeed(){
+  usedSeeds.add(s.seed);
+  let seed;
+  do{seed=1+((Math.random()*2147483647)|0);}while(usedSeeds.has(seed));
+  usedSeeds.add(seed);
+  return seed;
+}
 function refresh(message,time=.23){
-  saveLocal('settings',s);revision++;prepared=null;resetWorld(time);syncControls();applyTab();updateMark();
+  saveLocal('settings',s);revision++;prepared=null;resetWorld(time);syncControls();applyTab();updateTextBitmaps();
   if(message)safeStatus(message);
 }
 function chooseMode(id){
   if(!byId[id])return;
   const scene=sceneSettings(id), preserve=[
-    'duration','finale','matchTrack','resolution','fps','bitrate','quality','exportEngine','music','initialGain','finalGain','bass','muffle','reveal','trim','trimLength','hits','breaks','midi','beatSync','bpm','drop',
-    'watermark','markText','font','markSize','markColor','opacity','bold','outline','outlineColor','shadow','markGlow','spacing','markX','markY','markAnim'
+    'duration','finale','finaleSpin','finishAll','matchTrack','freshSeed','resolution','fps','bitrate','quality','exportEngine','music','initialGain','finalGain','bass','muffle','reveal','trim','trimLength','hits','breaks','midi','beatSync','bpm','drop',
+    'passBoost','streakBoost','ringGlow','title','watermark','markText',...textKeys,...scoreboardKeys
   ];
   for(const k of preserve)scene[k]=s[k];
   s=scene;refresh(byId[id].summary);navigate('studio');
@@ -469,18 +592,34 @@ let drag=null;
 function pointer(e){
   const rect=canvas.getBoundingClientRect();return {x:(e.clientX-rect.left)/rect.width*W,y:(e.clientY-rect.top)/rect.height*H};
 }
+$('controls').addEventListener('click',e=>{
+  const layer=e.target.closest('[data-text-layer]')?.dataset.textLayer;
+  if(layer){editingText=layer;applyTab();}
+  if(e.target.closest('#preview-result')){stopPlayback();playTime=videoDuration;paintFrame();}
+});
 canvas.addEventListener('pointerdown',e=>{
-  if(!s.watermark||!s.markText.trim())return;
-  const pos=pointer(e), b=watermarkLayout(paint,s,playTime,asset);
-  if(Math.abs(b.x-pos.x)>Math.max(35,b.width/2+18)||Math.abs(b.y-pos.y)>Math.max(44,b.height/2+21))return;
-  drag={id:e.pointerId,dx:b.x-pos.x,dy:b.y-pos.y};canvas.setPointerCapture(e.pointerId);
+  const p=pointer(e);
+  for(const layer of ['mark','title']){
+    paint.save();
+    const b=textPlacement(paint,{...s,duration:videoDuration},playTime,asset,layer);
+    paint.restore();
+    if(!b||b.alpha<.05)continue;
+    const dx=p.x-b.x,dy=p.y-b.y,c=Math.cos(b.angle),sin=Math.sin(b.angle);
+    if(Math.abs(dx*c+dy*sin)>Math.max(28,b.bounds.width*b.scale/2+12)
+      ||Math.abs(dy*c-dx*sin)>Math.max(26,b.bounds.height*b.scale/2+12))continue;
+    const xKey=layer==='title'?titleKey('markX'):'markX', yKey=layer==='title'?titleKey('markY'):'markY';
+    drag={id:e.pointerId,xKey,yKey,dx:W*s[xKey]/100-p.x,dy:H*s[yKey]/100-p.y};
+    canvas.setPointerCapture(e.pointerId);
+    if(tab==='text'&&editingText!==layer){editingText=layer;applyTab();}
+    break;
+  }
 });
 canvas.addEventListener('pointermove',e=>{
   if(drag?.id!==e.pointerId)return;
   const p=pointer(e);
   const x=clamp(Math.round((p.x+drag.dx)/W*100),0,100),y=clamp(Math.round((p.y+drag.dy)/H*100),0,100);
-  s={...s,markX:x,markY:y};
-  for(const [key,value] of [['markX',x],['markY',y]]){
+  s={...s,[drag.xKey]:x,[drag.yKey]:y};
+  for(const [key,value] of [[drag.xKey,x],[drag.yKey,y]]){
     const control=$('setting-'+key);if(control){control.value=value;$('value-'+key).textContent=value+'%';}
   }
   paintFrame();
@@ -593,15 +732,26 @@ async function exportVideos(){
   navigate('videos');stopPlayback();syncControls();
   if(!window.Worker){exportStatus(0,'Для экспорта нужен браузер с Web Workers.');return;}
   if(s.music==='file'&&!asset.audio){exportStatus(0,'Загрузите трек во вкладке «Звук» или выберите другой источник.');return;}
-  if(s.watermark&&s.font==='Custom'&&!asset.fontFamily){exportStatus(0,'Загрузите выбранный шрифт во вкладке «Текст».');return;}
+  if(s.watermark&&s.markText.trim()&&s.font==='Custom'&&!asset.fontFamily||s.title.trim()&&s[titleKey('font')]==='Custom'&&!asset.titleFontFamily){exportStatus(0,'Загрузите выбранный шрифт во вкладке «Текст».');return;}
   const active={cancelled:false,total:variations,index:0,thread:null,reject:null,localProgress:0};
   job=active;busy(true);exportStatus(0,renderLabels.start);
+  if(s.freshSeed){
+    s={...s,seed:randomSeed()};
+    saveLocal('settings',s);
+    revision++;prepared=null;
+    resetWorld(.23,false);
+    syncControls();
+    safeStatus('Вариация '+s.seed+' · предпросмотр первого ролика');
+  }
+  usedSeeds.add(s.seed);
   const fixed={...s,duration:videoDuration}, source={audio:asset.audio,midi:asset.midi};
   let resources={};
   try{
     const sceneMotion=analyze(source.audio,fixed,source.midi);
-    resources={background:asset.background?await createImageBitmap(asset.background):null,photos:[],
-      markBitmap:await makeMarkBitmap(fixed,asset.fontFamily)};
+    resources={photos:[]};
+    resources.background=asset.background?await createImageBitmap(asset.background):null;
+    resources.titleBitmap=await makeTextBitmap(fixed,asset,'title');
+    resources.markBitmap=await makeTextBitmap(fixed,asset,'mark');
     for(const photo of asset.photos||[])resources.photos.push(await createImageBitmap(photo));
     for(let i=0;i<active.total;i++){
       if(active.cancelled)break;
@@ -627,7 +777,7 @@ async function exportVideos(){
   }catch(e){
     if(!active.cancelled)exportStatus($('progress').value,'Экспорт не завершён. '+e.message);
   }finally{
-    resources.background?.close();resources.photos?.forEach(b=>b.close());resources.markBitmap?.image.close();
+    resources.background?.close();resources.photos?.forEach(b=>b.close());resources.markBitmap?.image.close();resources.titleBitmap?.image.close();
     if(job===active){job=null;busy(false);if(active.cancelled)exportStatus($('progress').value,'Генерация отменена');}
   }
 }
@@ -640,4 +790,4 @@ $('cancel').onclick=()=>{
 for(const b of document.querySelectorAll('[data-generate]'))b.onclick=exportVideos;
 $('generate-in-dialog').onclick=exportVideos;
 fillIcons();renderPresets();refresh();updateRoute();
-document.fonts.ready.then(()=>{paintFrame();if(s.watermark)updateMark();});
+document.fonts.ready.then(()=>{updateTextBitmaps();paintFrame();});

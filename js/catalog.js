@@ -48,15 +48,35 @@ export const palettes = {
   Pastel:[298,192,52,'#191529'],Ocean:[218,179,198,'#071723'],Cosmos:[239,288,338,'#0b1023'],
   Mono:[224,224,224,'#14151b']
 };
+export const textStyleDefaults = {
+  font:'Arial', markSize:35, markColor:'#ffffff', opacity:85, bold:true, markItalic:false,
+  markAlign:'center', markCase:'natural', markWidth:92, markLineHeight:123,
+  outline:0, outlineColor:'#0b0914', shadow:4, markShadowColor:'#03020b', markShadowX:0, markShadowY:2,
+  markGlow:0, spacing:0, markX:50, markY:81, markAngle:0, markAnim:'fade', markAnimTime:.72,
+  markStart:0, markEnd:0, markExit:'none', markExitTime:.45, markGradient:false, markColor2:'#c687ff',
+  markGradientAngle:90, markBoxOpacity:0, markBoxColor:'#10101a', markPadding:10, markRadius:8
+};
+export const titleKey=key=>'titleStyle'+key[0].toUpperCase()+key.slice(1);
+const titleStyleDefaults=Object.fromEntries(Object.entries({
+  ...textStyleDefaults,font:'Inter',markSize:38,markColor:'#f6efff',opacity:100,markY:11.7,
+  markAnim:'none',shadow:16,markShadowY:0,markWidth:89
+}).map(([key,value])=>[titleKey(key),value]));
+export const scoreboardDefaults = {
+  counter:true, counterTarget:'all', counterFormat:'remaining', counterLabel:'',
+  counterSize:42, counterColor:'#f9f2ff', counterOpacity:85, counterX:50, counterY:0,
+  counterBar:false, counterHideOnResult:false, counterBackground:0, counterBoxColor:'#151020',
+  result:true, resultWhen:'end', resultSeconds:2.5, resultTitle:'РЕЗУЛЬТАТ',
+  resultText:'', resultSize:30, resultColor:'#fff7ff', resultOpacity:100,
+  resultX:50, resultY:90, resultBackground:65, resultBoxColor:'#151020'
+};
 export const defaults = {
-  mode:'escape', seed:1958, duration:15, finale:true, matchTrack:false, resolution:1080, fps:60, bitrate:10, quality:'balanced', exportEngine:'auto',
-  balls:1, ballSize:10, speed:1, gravity:385, bounce:.98, rings:14, dense:3000, corridor:40, passable:0, thickness:2.3, gap:69, spin:1,
-  direction:1, palette:'Ultraviolet', material:'glass', background:'#0b0914', particles:65, glow:62, trail:62, blur:22,
-  rainbow:false, rgb:false, shock:true, flash:false, shake:false, glitch:false, lightning:false, stars:true, counter:true,
-  title:'', names:'', music:'beat', initialGain:12, finalGain:82, bass:5, muffle:87, reveal:45, trim:0, trimLength:0,
+  mode:'escape', seed:1958, freshSeed:true, duration:15, finale:true, finaleSpin:100, finishAll:true, matchTrack:false, resolution:1080, fps:60, bitrate:10, quality:'balanced', exportEngine:'auto',
+  balls:1, ballSize:10, speed:1, passBoost:50, streakBoost:90, gravity:385, bounce:.98, rings:14, dense:3000, corridor:40, passable:0, thickness:2.3, gap:69, spin:1,
+  direction:1, palette:'Ultraviolet', material:'glass', background:'#0b0914', particles:65, glow:62, ringGlow:82, trail:62, blur:22,
+  rainbow:false, rgb:false, shock:true, flash:false, shake:false, glitch:false, lightning:false, stars:true, ...scoreboardDefaults,
+  title:'', names:'', music:'beat', initialGain:42, finalGain:82, bass:5, muffle:87, reveal:45, trim:0, trimLength:0,
   hits:true, breaks:true, midi:false, beatSync:true, bpm:126, drop:0,
-  watermark:false, markText:'', font:'Arial', markSize:35, markColor:'#ffffff', opacity:85, bold:true,
-  outline:0, outlineColor:'#0b0914', shadow:4, markGlow:0, spacing:0, markX:50, markY:81, markAnim:'fade'
+  watermark:false, markText:'', ...textStyleDefaults, ...titleStyleDefaults
 };
 export function sceneSettings(id) {
   const t=byId[id] || templates[0];
@@ -69,6 +89,7 @@ export function hue(s,i,t=0) {
 }
 export const ringModes = new Set(['escape','mass','vortex','shatter','maze','bounce','shrink','elimination','escapeRace']);
 export const passableModes = new Set(['escape','mass','vortex','shatter','maze','escapeRace']);
+export const winnerModes = new Set(['escapeRace','elimination','battle','thread','royale','photo','triangle','race','score']);
 export const ringCount = s=>s.mode==='mass'||s.mode==='vortex'?s.dense:s.rings;
 export const patternModes = new Set(['spiro','poly','mandala','spectrum','pulse','piano','machine']);
 export const industrialModes = new Set(templates.filter(t=>t.group==='Механизмы').map(t=>t.id));

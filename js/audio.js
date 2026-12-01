@@ -1,4 +1,5 @@
-import { clamp, endingTimes } from './physics.js';
+import { clamp } from './physics.js';
+import { ringModes } from './catalog.js';
 
 const sampleRate=48000, fallbackMelody=[60,67,63,70,72,67,65,63,60,70,63,67,75,72,67,65];
 const midiHz=m=>440*2**((m-69)/12);
@@ -8,6 +9,55 @@ const windowOf=(buffer,s)=>{
   const length=Math.min(buffer.duration-offset,s.trimLength||Infinity);
   return {offset,length};
 };
+function trackSamples(buffer,s){
+  const {offset,length}=windowOf(buffer,s);
+  const rate=buffer.sampleRate;
+  const start=Math.min(buffer.length-1,Math.round(offset*rate));
+  const end=Math.min(buffer.length,Math.max(start+1,Math.round((offset+length)*rate)));
+  const repeats=!s.matchTrack&&s.duration*rate>end-start+.5;
+  const overlap=repeats?Math.floor(Math.min(rate*.06,(end-start)*.20)):0;
+  return {rate,start,end,repeats,overlap,period:end-start-overlap};
+}
+function blendLoop(channel,track,index){
+  const head=channel[track.start+index];
+  if(index>=track.overlap)return head;
+  const mix=smooth(index/track.overlap);
+  return channel[track.start+track.period+index]*(1-mix)+head*mix;
+}
+function trackSample(channel,track,time){
+  if(!track.repeats)return track.start+time<track.end?channel[track.start+time]:0;
+  if(time<track.period)return channel[track.start+time];
+  return blendLoop(channel,track,(time-track.period)%track.period);
+}
+function scheduleTrack(ctx,music,audio,s){
+  const track=trackSamples(audio,s);
+  const {rate,start,end,repeats,period}=track;
+  const intro=ctx.createBufferSource(), gain=ctx.createGain();
+  intro.buffer=audio;
+  intro.connect(gain).connect(music);
+  const span=Math.min(s.duration,(repeats?period:end-start)/rate);
+  const fade=Math.min(.014,span/2);
+  gain.gain.setValueAtTime(0,0);
+  gain.gain.linearRampToValueAtTime(1,fade);
+  if(!repeats){
+    gain.gain.setValueAtTime(1,span-fade);
+    gain.gain.linearRampToValueAtTime(0,span);
+  }
+  intro.start(0,start/rate,span);
+  if(!repeats)return;
+  // Bake one overlapped repeat instead of allocating a source for every pass.
+  const loop=ctx.createBuffer(audio.numberOfChannels,period,rate);
+  for(let ch=0;ch<audio.numberOfChannels;ch++){
+    const input=audio.getChannelData(ch), output=loop.getChannelData(ch);
+    output.set(input.subarray(start,start+period));
+    for(let i=0;i<track.overlap;i++)output[i]=blendLoop(input,track,i);
+  }
+  const repeat=ctx.createBufferSource();
+  repeat.buffer=loop;
+  repeat.loop=true;
+  repeat.connect(music);
+  repeat.start(period/rate);
+}
 export function trackTimeline(s,buffer){
   if(!s.matchTrack||s.music!=='file'||!buffer)return s;
   const {length}=windowOf(buffer,s);
@@ -63,8 +113,7 @@ export function analyze(buffer,s,midi=[]){
     return {hop,drop:manual||(s.beatSync&&s.music==='beat'?Math.round((s.duration*.62)/(60/s.bpm))*(60/s.bpm):0),
       notes:s.midi?midi:[]};
   }
-  const {offset,length}=windowOf(buffer,s), channel=buffer.getChannelData(0), sr=buffer.sampleRate;
-  const end=Math.min(channel.length,Math.round((offset+length)*sr));
+  const track=trackSamples(buffer,s), channel=buffer.getChannelData(0), sr=track.rate;
   const energy=new Float32Array(n), bands=new Float32Array(n*12), bass=new Float32Array(n), flux=new Float32Array(n);
   const pitches=[55,82,123,184,276,414,621,932,1398,2097,3145,4600];
   const sampleStep=Math.max(1,Math.floor(sr/11200));
@@ -73,10 +122,10 @@ export function analyze(buffer,s,midi=[]){
   const cache=new Float32Array(take), notes=[];
   let maxBass=.008,maxFlux=.001,maxMag=.012,lastNote=-1,bassSmooth=.01;
   for(let j=0;j<n;j++){
-    const start=Math.floor((offset+(s.matchTrack?j*hop:j*hop%length))*sr);
+    const start=Math.floor(j*hop*sr);
     for(let i=0;i<take;i++){
       const index=start+i*sampleStep;
-      cache[i]=index<end?channel[index]*window[i]:0;
+      cache[i]=trackSample(channel,track,index)*window[i];
     }
     for(let k=0;k<12;k++){
       const c=coefficients[k];let a=0,b=0;
@@ -121,63 +170,60 @@ function oscillator(ctx,dst,t,freq,vol,length,type='sine',endFreq=0){
   osc.connect(gain).connect(dst);osc.start(t);osc.stop(t+length+.001);
 }
 function musicGraph(ctx,s,events,dst){
-  const gain=ctx.createGain(), low=ctx.createBiquadFilter(), shelf=ctx.createBiquadFilter();
-  low.type='lowpass';low.Q.value=.27;
+  const gain=ctx.createGain(), wall=ctx.createBiquadFilter(), low=ctx.createBiquadFilter();
+  const shelf=ctx.createBiquadFilter();
+  wall.type='highshelf';wall.frequency.value=760;
+  low.type='lowpass';low.Q.value=Math.SQRT1_2;
   shelf.type='lowshelf';shelf.frequency.value=126;
-  low.connect(shelf).connect(gain).connect(dst);
-  // Only scenes with an escape progression use the closed-wall starting profile.
-  const gated=['escape','mass','vortex','shatter','maze','elimination','escapeRace'].includes(s.mode);
-  const values=p=>[
-    (s.initialGain+(s.finalGain-s.initialGain)*smooth(p))/100,
-    18500*Math.pow((18500*Math.pow(10,-s.muffle/38))/18500,1-smooth(p)),
-    -Math.min(4,s.muffle/25)*(1-p)+s.bass*p
-  ];
-  const controls=[gain.gain,low.frequency,shelf.gain], begin=gated?values(0):values(1);
-  for(let i=0;i<3;i++)controls[i].setValueAtTime(begin[i],0);
-  if(!gated)return low;
-  const attack=.009+(100-s.reveal)*.00031;
-  const release=.105+(100-s.reveal)*.0011;
-  const hold=.14;
-  const ending=endingTimes(s);
-  const complete=ending?Infinity:events.find(e=>e.kind==='break'&&e.p===1)?.t ?? Infinity;
-  let highest=0, releaseAt=-Infinity;
-  const automate=(progress,t,tau)=>{
-    if(t>=s.duration)return;
-    const target=values(progress);
-    for(let i=0;i<3;i++)controls[i].setTargetAtTime(target[i],t,tau);
+  wall.connect(low).connect(shelf).connect(gain).connect(dst);
+  // Closed arenas also have a wall, but emit no pass events to open it.
+  const gated=ringModes.has(s.mode);
+  // Keep the bass and lower mids audible even on small speakers. A shelf
+  // attenuates high frequencies by a finite amount instead of filtering them out.
+  const openGain=s.finalGain/100;
+  const roomGain=openGain*clamp(s.initialGain,30,100)/100;
+  const wallDepth=15*s.muffle/100;
+  const values=p=>{
+    const openness=smooth(p);
+    return [
+      roomGain+(openGain-roomGain)*openness,
+      -wallDepth*(1-openness),
+      18500-10500*(s.muffle/100)*(1-openness),
+      s.bass*openness
+    ];
   };
-  // Merge the steady final opening with the usual short attacks on real gaps.
-  // The ending has its own clock so a missed gap cannot leave the track muffled.
-  let floorTick=0, currentLevel=0;
-  const floorAt=t=>ending?smooth(clamp((t-ending.start)/(ending.full-ending.start),0,1)):0;
-  const writeFloorUntil=t=>{
-    if(!ending)return;
-    while(ending.start+floorTick/30<Math.min(t,ending.full)){
-      const at=ending.start+floorTick++/30;
-      automate(currentLevel+(1-currentLevel)*floorAt(at),at,attack);
-    }
-  };
-  const schedule=(p,t,tau)=>{
-    if(!Number.isFinite(t))return;
-    writeFloorUntil(t);
-    currentLevel=p;
-    if(!ending||t<ending.full)automate(p+(1-p)*floorAt(t),t,tau);
-  };
-  for(const e of events){
-    if(e.kind!=='gap'||e.t>=s.duration||e.t>complete)continue;
-    if(e.t>releaseAt){
-      if(releaseAt<complete&&releaseAt>=0)schedule(.83*Math.pow(highest,.72),releaseAt,release);
-      schedule(.87+.13*Math.max(highest,e.p),e.t,attack);
-    }
-    highest=Math.max(highest,e.p);
-    releaseAt=e.t+hold;
+  const controls=[gain.gain,wall.gain,low.frequency,shelf.gain];
+  if(!gated){
+    const profile=values(1);
+    for(let i=0;i<controls.length;i++)controls[i].setValueAtTime(profile[i],0);
+    return wall;
   }
-  if(releaseAt<complete&&releaseAt>=0)schedule(.83*Math.pow(highest,.72),releaseAt,release);
-  if(ending){
-    writeFloorUntil(ending.full);
-    automate(1,ending.full,attack);
-  }else automate(1,complete,attack);
-  return low;
+  const attack=.009+(100-s.reveal)*.00031;
+  const release=.053+(100-s.reveal)*.00068;
+  const hold=.105;
+  // A gap approach can end in a bounce. Only a committed pass emits 'break'.
+  // Clock time and a smaller scoreboard goal cannot open the music.
+  const frames=Math.max(2,Math.ceil(s.duration*120)+1);
+  const curves=controls.map(()=>new Float32Array(frames));
+  const dt=s.duration/(frames-1);
+  const attackStep=1-Math.exp(-dt/attack),releaseStep=1-Math.exp(-dt/release);
+  let eventIndex=0, lastPass=-Infinity, cleared=false, level=0;
+  for(let frame=0;frame<frames;frame++){
+    const t=frame*dt;
+    while(eventIndex<events.length&&events[eventIndex].t<=t){
+      const e=events[eventIndex++];
+      if(e.kind==='break'){
+        lastPass=e.t;
+        if(e.allRingsPassed)cleared=true;
+      }
+    }
+    const target=cleared||t-lastPass<=hold?1:0;
+    level+=(target-level)*(target>level?attackStep:releaseStep);
+    const profile=values(level);
+    for(let i=0;i<curves.length;i++)curves[i][frame]=profile[i];
+  }
+  for(let i=0;i<controls.length;i++)controls[i].setValueCurveAtTime(curves[i],0,s.duration);
+  return wall;
 }
 export async function mixAudio(s,asset,events){
   const Ctx=globalThis.OfflineAudioContext||globalThis.webkitOfflineAudioContext;
@@ -188,17 +234,7 @@ export async function mixAudio(s,asset,events){
   comp.connect(master).connect(ctx.destination);master.gain.setValueAtTime(.82,0);
   master.gain.setValueAtTime(.82,Math.max(0,s.duration-.023));master.gain.linearRampToValueAtTime(0,s.duration);
   const music=musicGraph(ctx,s,events,comp), audio=asset.audio;
-  if(s.music==='file'&&audio){
-    const {offset,length}=windowOf(audio,s);
-    const fade=Math.min(.014,length*.20), interval=s.matchTrack?Infinity:Math.max(.045,length-fade);
-    for(let t=0;t<s.duration;t+=interval){
-      const src=ctx.createBufferSource(), trim=ctx.createGain(), span=Math.min(length,s.duration-t);
-      src.buffer=audio;src.connect(trim).connect(music);
-      trim.gain.setValueAtTime(0,t);trim.gain.linearRampToValueAtTime(1,t+Math.min(fade,span/2));
-      trim.gain.setValueAtTime(1,t+span-Math.min(fade,span/2));trim.gain.linearRampToValueAtTime(0,t+span);
-      src.start(t,offset,span);
-    }
-  }
+  if(s.music==='file'&&audio)scheduleTrack(ctx,music,audio,s);
   if(s.music==='beat'){
     const period=60/s.bpm;
     for(let i=0;i*period<s.duration;i++){
@@ -210,6 +246,10 @@ export async function mixAudio(s,asset,events){
       if(i%2)oscillator(ctx,music,t+.002,1360,.027,.09,'triangle',268);
     }
   }
+  // Collision sounds have their own level and cannot duck the music compressor.
+  const effects=ctx.createGain();
+  effects.gain.value=s.music==='none'?.82:.60;
+  effects.connect(master);
   const midi=asset.midi?.length?asset.midi.map(n=>n.note):fallbackMelody;
   let idx=0, lastAccent=-1,lastNote=-1;
   for(const event of events){
@@ -217,15 +257,15 @@ export async function mixAudio(s,asset,events){
     if(t>=s.duration)continue;
     if(kind==='hit'&&(s.hits||s.midi)){
       const freq=s.midi?midiHz(midi[idx++%midi.length]):330+52*(i%9);
-      oscillator(ctx,comp,t,freq,.089*strength+.018,s.midi?.29:.095,s.midi?'triangle':'sine');
+      oscillator(ctx,effects,t,freq,.089*strength+.018,s.midi?.29:.095,s.midi?'triangle':'sine');
     }
     if(kind==='break'&&s.breaks&&(t-lastAccent>.12||p===1)&&strength>.45){
-      oscillator(ctx,comp,t,p===1?152:205,.20,.25,'sine',p===1?44:62);
-      oscillator(ctx,comp,t+.016,690+(i%8)*55,.061,.23,'triangle',330);
+      oscillator(ctx,effects,t,p===1?152:205,.20,.25,'sine',p===1?44:62);
+      oscillator(ctx,effects,t+.016,690+(i%8)*55,.061,.23,'triangle',330);
       lastAccent=t;
     }
     if(kind==='note'&&t-lastNote>.025&&(s.music==='beat'||s.midi)&&s.hits){
-      oscillator(ctx,comp,t,midiHz(48+i%31),.084,.22,'triangle');lastNote=t;
+      oscillator(ctx,effects,t,midiHz(48+i%31),.084,.22,'triangle');lastNote=t;
     }
   }
   const rendered=await ctx.startRendering();

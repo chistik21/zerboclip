@@ -43,22 +43,39 @@ function muxerFor(m,audio){
   });
 }
 async function encodeAAC(audio, config, muxer){
-  let error=null,firstTime=null;
-  const block=1024,channels=audio.length,len=audio[0].length;
-  const endTime=Math.round(len*1e6/48000);
+  let error=null, rejectWaiting=null, firstTime=null, packets=0;
+  const block=1024,channels=audio.length,len=audio[0].length,rate=config.sampleRate;
+  const time=sample=>Math.round(sample*1e6/rate);
+  const endTime=time(len);
+  const failAudio=e=>{error=e;rejectWaiting?.(e);};
   const enc=new AudioEncoder({
     output:(chunk,meta)=>{
       firstTime??=chunk.timestamp;
-      const timestamp=chunk.timestamp-firstTime;
-      const duration=Math.min(chunk.duration??Math.round(block*1e6/48000),endTime-timestamp);
-      if(duration<=0)return;
-      if(duration===chunk.duration)muxer.addAudioChunk(chunk,meta,timestamp);
-      else{
+      const timestamp=time(packets*block);
+      if(timestamp>=endTime||error)return;
+      if(Math.abs(chunk.timestamp-firstTime-timestamp)>1500){
+        failAudio(Error('Кодер AAC вернул разрыв во времени.'));
+        return;
+      }
+      packets++;
+      const duration=Math.min(time(packets*block),endTime)-timestamp;
+      try{
         const data=new Uint8Array(chunk.byteLength);chunk.copyTo(data);
         muxer.addAudioChunkRaw(data,chunk.type,timestamp,duration,meta);
-      }
+      }catch(e){failAudio(e);}
     },
-    error:e=>{error=e;}
+    error:failAudio
+  });
+  const drainQueue=()=>new Promise((resolve,reject)=>{
+    const cleanup=()=>{enc.removeEventListener('dequeue',check);rejectWaiting=null;};
+    const check=()=>{
+      if(enc.encodeQueueSize>=16)return;
+      cleanup();resolve();
+    };
+    rejectWaiting=e=>{cleanup();reject(e);};
+    if(error){rejectWaiting(error);return;}
+    enc.addEventListener('dequeue',check);
+    check();
   });
   try{
     enc.configure(config);
@@ -67,14 +84,16 @@ async function encodeAAC(audio, config, muxer){
       samples.fill(0);
       const n=Math.min(block,len-offset);
       for(let ch=0;ch<channels;ch++)samples.set(audio[ch].subarray(offset,offset+n),ch*block);
-      const a=new AudioData({format:'f32-planar',sampleRate:48000,numberOfFrames:block,numberOfChannels:channels,
-        timestamp:Math.round(offset*1000000/48000),data:samples});
-      enc.encode(a);a.close();
-      if(enc.encodeQueueSize>32)await enc.flush();
+      const a=new AudioData({format:'f32-planar',sampleRate:rate,numberOfFrames:block,numberOfChannels:channels,
+        timestamp:time(offset),data:samples});
+      try{enc.encode(a);}finally{a.close();}
+      // Wait for capacity without flushing the encoder in the middle of the track.
+      if(enc.encodeQueueSize>=32)await drainQueue();
       if(error)throw error;
     }
     await enc.flush();
     if(error)throw error;
+    if(packets*block<len)throw Error('Кодер AAC вернул неполную звуковую дорожку.');
   }finally{if(enc.state!=='closed')enc.close();}
 }
 async function nativeVideo(job,canvas,g,m,config,aac){

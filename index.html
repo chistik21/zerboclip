@@ -167,6 +167,13 @@ progress::-moz-progress-bar{background:#b497ff}
 }
 @media(max-width:360px){.stage-body{min-height:264px}.library .card b{padding-inline:4px;font-size:10px}.transport .icon-btn{width:29px;height:29px;min-height:29px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
+
+.text-layers .button{min-height:31px;font-size:11px}
+.text-layers .button[aria-pressed=true]{border-color:#aa89fa;background:#342748;color:#eee0ff}
+.text-options{margin-top:8px;padding:0 9px;border:1px solid #393243;border-radius:7px}
+.text-options summary{padding:8px 0;color:#eee5fb;font-size:12px;cursor:pointer}
+.text-options[open]{padding-bottom:5px}
+.text-help{color:var(--dim);font-size:11.5px;line-height:1.45;margin:-4px 0 14px}
 </style>
 </head>
 <body>
@@ -195,7 +202,7 @@ progress::-moz-progress-bar{background:#b497ff}
     <section class="stage" aria-label="Предпросмотр">
       <div class="stage-head">
         <div class="scene-info"><span class="scene-category" id="scene-category">Кольца</span><h1 id="scene-name">Escape Rings</h1></div>
-        <button class="button secondary reroll" id="reroll" title="Новый seed симуляции"><i data-icon="shuffle"></i><span>Вариация</span></button>
+        <button class="button secondary reroll" id="reroll" title="Новая траектория для предпросмотра"><i data-icon="shuffle"></i><span>Вариация</span></button>
       </div>
       <div class="stage-body">
         <div class="canvas-wrap">
@@ -300,11 +307,90 @@ progress::-moz-progress-bar{background:#b497ff}
     Cosmos: [239, 288, 338, "#0b1023"],
     Mono: [224, 224, 224, "#14151b"]
   };
+  var textStyleDefaults = {
+    font: "Arial",
+    markSize: 35,
+    markColor: "#ffffff",
+    opacity: 85,
+    bold: true,
+    markItalic: false,
+    markAlign: "center",
+    markCase: "natural",
+    markWidth: 92,
+    markLineHeight: 123,
+    outline: 0,
+    outlineColor: "#0b0914",
+    shadow: 4,
+    markShadowColor: "#03020b",
+    markShadowX: 0,
+    markShadowY: 2,
+    markGlow: 0,
+    spacing: 0,
+    markX: 50,
+    markY: 81,
+    markAngle: 0,
+    markAnim: "fade",
+    markAnimTime: 0.72,
+    markStart: 0,
+    markEnd: 0,
+    markExit: "none",
+    markExitTime: 0.45,
+    markGradient: false,
+    markColor2: "#c687ff",
+    markGradientAngle: 90,
+    markBoxOpacity: 0,
+    markBoxColor: "#10101a",
+    markPadding: 10,
+    markRadius: 8
+  };
+  var titleKey = (key) => "titleStyle" + key[0].toUpperCase() + key.slice(1);
+  var titleStyleDefaults = Object.fromEntries(Object.entries({
+    ...textStyleDefaults,
+    font: "Inter",
+    markSize: 38,
+    markColor: "#f6efff",
+    opacity: 100,
+    markY: 11.7,
+    markAnim: "none",
+    shadow: 16,
+    markShadowY: 0,
+    markWidth: 89
+  }).map(([key, value]) => [titleKey(key), value]));
+  var scoreboardDefaults = {
+    counter: true,
+    counterTarget: "all",
+    counterFormat: "remaining",
+    counterLabel: "",
+    counterSize: 42,
+    counterColor: "#f9f2ff",
+    counterOpacity: 85,
+    counterX: 50,
+    counterY: 0,
+    counterBar: false,
+    counterHideOnResult: false,
+    counterBackground: 0,
+    counterBoxColor: "#151020",
+    result: true,
+    resultWhen: "end",
+    resultSeconds: 2.5,
+    resultTitle: "РЕЗУЛЬТАТ",
+    resultText: "",
+    resultSize: 30,
+    resultColor: "#fff7ff",
+    resultOpacity: 100,
+    resultX: 50,
+    resultY: 90,
+    resultBackground: 65,
+    resultBoxColor: "#151020"
+  };
   var defaults = {
     mode: "escape",
     seed: 1958,
+    freshSeed: true,
     duration: 15,
     finale: true,
+    finaleSpin: 100,
+    finishAll: true,
     matchTrack: false,
     resolution: 1080,
     fps: 60,
@@ -314,6 +400,8 @@ progress::-moz-progress-bar{background:#b497ff}
     balls: 1,
     ballSize: 10,
     speed: 1,
+    passBoost: 50,
+    streakBoost: 90,
     gravity: 385,
     bounce: 0.98,
     rings: 14,
@@ -329,6 +417,7 @@ progress::-moz-progress-bar{background:#b497ff}
     background: "#0b0914",
     particles: 65,
     glow: 62,
+    ringGlow: 82,
     trail: 62,
     blur: 22,
     rainbow: false,
@@ -339,11 +428,11 @@ progress::-moz-progress-bar{background:#b497ff}
     glitch: false,
     lightning: false,
     stars: true,
-    counter: true,
+    ...scoreboardDefaults,
     title: "",
     names: "",
     music: "beat",
-    initialGain: 12,
+    initialGain: 42,
     finalGain: 82,
     bass: 5,
     muffle: 87,
@@ -358,19 +447,8 @@ progress::-moz-progress-bar{background:#b497ff}
     drop: 0,
     watermark: false,
     markText: "",
-    font: "Arial",
-    markSize: 35,
-    markColor: "#ffffff",
-    opacity: 85,
-    bold: true,
-    outline: 0,
-    outlineColor: "#0b0914",
-    shadow: 4,
-    markGlow: 0,
-    spacing: 0,
-    markX: 50,
-    markY: 81,
-    markAnim: "fade"
+    ...textStyleDefaults,
+    ...titleStyleDefaults
   };
   function sceneSettings(id) {
     const t = byId[id] || templates[0];
@@ -383,6 +461,7 @@ progress::-moz-progress-bar{background:#b497ff}
   }
   var ringModes = /* @__PURE__ */ new Set(["escape", "mass", "vortex", "shatter", "maze", "bounce", "shrink", "elimination", "escapeRace"]);
   var passableModes = /* @__PURE__ */ new Set(["escape", "mass", "vortex", "shatter", "maze", "escapeRace"]);
+  var winnerModes = /* @__PURE__ */ new Set(["escapeRace", "elimination", "battle", "thread", "royale", "photo", "triangle", "race", "score"]);
   var ringCount = (s2) => s2.mode === "mass" || s2.mode === "vortex" ? s2.dense : s2.rings;
   var patternModes = /* @__PURE__ */ new Set(["spiro", "poly", "mandala", "spectrum", "pulse", "piano", "machine"]);
   var industrialModes = new Set(templates.filter((t) => t.group === "Механизмы").map((t) => t.id));
@@ -393,8 +472,9 @@ progress::-moz-progress-bar{background:#b497ff}
   var line = (x, y, x2, y2, w = 7) => ({ shape: "line", x, y, x2, y2, w });
   var modeCycle = { press: 2.35, stamp: 1, roller: 1.4, jaw: 1.2, piston: 1.7, gyratory: 2.8, twin: 1.85, compactor: 4.2, lever: 2.5, blade: 1.9 };
   function machinery(w) {
-    const { s: s2, t } = w, m = s2.mode;
+    const { s: s2 } = w, m = s2.mode;
     const period = m === "stamp" && s2.beatSync ? 60 / s2.bpm : modeCycle[m];
+    const t = w.t + w.motionPhase * period;
     const p = t / period % 1, close = Math.pow(Math.sin(Math.PI * p), 5);
     switch (m) {
       case "press":
@@ -554,6 +634,7 @@ progress::-moz-progress-bar{background:#b497ff}
   var denseMode = (s2) => s2.mode === "mass" || s2.mode === "vortex";
   var closedMode = (s2) => s2.mode === "bounce" || s2.mode === "shrink";
   var arenaMode = (s2) => closedMode(s2) || s2.mode === "elimination";
+  var streakWindow = 0.46;
   function denseRadius(w, index, scroll = w.ringScroll) {
     const n = index - scroll;
     return 98 + w.ringSpacing * n + 0.036 * Math.max(0, n) ** 2;
@@ -576,7 +657,7 @@ progress::-moz-progress-bar{background:#b497ff}
     if (!s2.finale || !passableModes.has(s2.mode)) return null;
     const length = Math.min(20, Math.max(s2.duration * 0.55, s2.duration - 5));
     const start = s2.duration - length;
-    return { start, aligned: start + length * 0.25, full: s2.duration - length * 0.2 };
+    return { start, aligned: start + length * 0.25 };
   }
   function easedFraction(t, start, end) {
     const p = clamp((t - start) / (end - start), 0, 1);
@@ -584,12 +665,20 @@ progress::-moz-progress-bar{background:#b497ff}
   }
   function createWorld(s2, data = null, visual = true) {
     const random = rng(s2.seed), effects2 = rng(s2.seed ^ 5861319), mode = s2.mode;
+    const varied = s2.seed !== (byId[mode]?.options.seed ?? defaults.seed);
+    const layout = rng(s2.seed ^ 1130887713);
+    const orientation = varied ? layout() * TAU : 0;
+    const launchTurn = varied ? (layout() - 0.5) * TAU : 0;
+    const motionPhase = varied ? layout() : 0;
+    const corridorTurn = 2.65 + (varied ? (motionPhase - 0.5) * 0.22 : 0);
     const w = {
       s: s2,
       data,
       visual,
       random,
       effects: effects2,
+      orientation,
+      motionPhase,
       tick: 0,
       t: 0,
       bodies: [],
@@ -615,9 +704,11 @@ progress::-moz-progress-bar{background:#b497ff}
       w.ringSpacing = step;
       w.ending = endingTimes(s2);
       if (w.ending) {
-        const clearance2 = Math.asin(Math.min(0.99, (s2.ballSize + s2.thickness / 2 + 1) / radius));
+        const throat = dense && s2.finishAll ? radius - s2.thickness - 3 : radius;
+        const clearance2 = Math.asin(Math.min(0.99, (s2.ballSize + s2.thickness / 2 + 1) / throat));
         w.ending.half = Math.max(s2.gap * Math.PI / 360, clearance2 + 0.025);
         w.ending.spread = Math.min(0.068, (w.ending.half - clearance2) * 0.75);
+        w.ending.turn = Math.min(0.21, (w.ending.half - clearance2 - w.ending.spread) * 0.65) * (s2.finaleSpin ?? 100) / 100 * s2.direction;
       }
       if (dense || !closedMode(s2) && outer + 2 * s2.ballSize + s2.thickness / 2 > W / 2 - 21) {
         if (!dense && mode !== "escapeRace") w.camera = { x: X, y: Y, zoom: Math.min(1, 250 / outer) };
@@ -632,7 +723,7 @@ progress::-moz-progress-bar{background:#b497ff}
       }
       w.rings = Array.from({ length: count }, (_, i) => {
         const r2 = radius + i * step, isMaze = mode === "maze";
-        const phase = isMaze ? (i % 2 ? 1 : -1) * 0.7 + i % 3 * 1.35 : dense ? 1.5 + Math.floor(i / w.corridor) * 2.65 + Math.sin(i * 0.075) * 0.085 + Math.sin(i * 2.399 + s2.seed) * 0.036 : i === 0 ? -0.4 : random() * TAU;
+        const phase = orientation + (isMaze ? (i % 2 ? 1 : -1) * 0.7 + i % 3 * 1.35 : dense ? 1.5 + Math.floor(i / w.corridor) * corridorTurn + Math.sin(i * 0.075 + orientation) * 0.085 + Math.sin(i * 2.399 + s2.seed) * 0.036 : i === 0 ? -0.4 : random() * TAU);
         const aperture = s2.gap * Math.PI / 360;
         const gap = aperture * (dense ? 1 + Math.sin(i * 0.137) * 0.12 : isMaze ? i % 3 === 0 ? 0.92 : 1.08 : 1);
         const minimum = s2.passable > 0 && passableModes.has(mode) ? Math.asin(Math.min(0.99, (s2.ballSize + s2.thickness / 2 + 1) / r2)) : 0;
@@ -649,7 +740,7 @@ progress::-moz-progress-bar{background:#b497ff}
       w.goal = mode === "elimination" ? w.total : goal;
       w.dense = dense;
       for (let i = 0; i < s2.balls; i++) {
-        const start = 0.6 + i * 2.399 + random() * 0.1;
+        const start = 0.6 + launchTurn + i * 2.399 + random() * 0.1;
         const r2 = Math.min(s2.ballSize, i === 0 ? 30 : Math.max(9, radius * 0.13));
         const b = addBody(w, X + Math.cos(start) * Math.min(radius * 0.35, i * 16), Y + Math.sin(start) * Math.min(radius * 0.35, i * 16), r2, i);
         b.vx = Math.cos(start) * 440 * s2.speed;
@@ -657,6 +748,7 @@ progress::-moz-progress-bar{background:#b497ff}
         b.next = 0;
         b.entered = /* @__PURE__ */ new Set();
         b.gates = /* @__PURE__ */ new Set();
+        b.streak = 0;
       }
     } else if (industrialModes.has(mode)) {
       createMechanism(w);
@@ -670,12 +762,13 @@ progress::-moz-progress-bar{background:#b497ff}
     w.bodies.push(b);
     return b;
   }
-  function event(w, kind, x, y, progress = 0, strength = 1, i = 0, actor) {
+  function event(w, kind, x, y, progress = 0, strength = 1, i = 0, actor, allRingsPassed = false) {
     if (kind === "hit") {
       if (w.t - w.lastSound < 0.055) return;
       w.lastSound = w.t;
     }
     const e = { t: w.t, kind, x, y, p: progress, strength: clamp(strength, 0, 1), i, actor };
+    if (allRingsPassed) e.allRingsPassed = true;
     w.events.push(e);
     if (w.visual && kind !== "note" && kind !== "gap") {
       if (w.flashes.length > 36) w.flashes.shift();
@@ -708,11 +801,15 @@ progress::-moz-progress-bar{background:#b497ff}
     ending.angle = Math.atan2(dy + b.vy * time + 0.5 * w.s.gravity * time * time, dx + b.vx * time);
     ending.clock = spinTime(w, ending.start);
   }
+  function finaleDirection(ending, time) {
+    const elapsed = Math.max(0, time - ending.aligned);
+    return ending.angle + ending.turn * easedFraction(elapsed, 0, 1.3) * Math.sin(elapsed * 1.45);
+  }
   function rotateGap(w, r2, time = w.t) {
     const ending = w.ending;
     if (!ending || ending.angle === void 0 || time <= ending.start) return r2.a + r2.omega * spinTime(w, time);
     const target = ending.angle + r2.endOffset;
-    if (time >= ending.aligned) return target;
+    if (time >= ending.aligned) return finaleDirection(ending, time) + r2.endOffset;
     const delta = spinTime(w, time) - ending.clock;
     const atStart = r2.a + r2.omega * ending.clock;
     const blend = easedFraction(time, ending.start, ending.aligned);
@@ -725,14 +822,23 @@ progress::-moz-progress-bar{background:#b497ff}
     return r2.half + (ending.half - r2.half) * easedFraction(time, ending.start, ending.aligned);
   }
   var goalProgress = (w, count) => count <= w.goal ? count / w.goal : 0;
+  function recordRingPass(w, r2, b, count, strength) {
+    b.streak = w.t - (b.lastPass ?? -Infinity) <= streakWindow ? b.streak + 1 : 1;
+    b.lastPass = w.t;
+    event(w, "break", b.x, b.y, goalProgress(w, count), strength, r2.i, b.i, count === w.total);
+  }
   function breakRing(w, r2, b) {
     if (r2.dead) return;
     r2.dead = true;
     w.count++;
     while (w.rings[w.next]?.dead) w.next++;
     const major = !w.dense || (w.count - 1) % Math.max(1, Math.floor(w.goal / 55)) === 0 || w.count === w.goal;
-    event(w, "break", b.x, b.y, goalProgress(w, w.count), major ? 1 : 0.28, r2.i);
+    recordRingPass(w, r2, b, w.count, major ? 1 : 0.28);
     if (!major) return;
+    if (w.finish?.rushing) {
+      if (w.finish.lastBurst === w.tick) return;
+      w.finish.lastBurst = w.tick;
+    }
     burst(w, b.x, b.y, r2.i, w.s.mode === "shatter" ? 62 : 26, 1.1);
     if (w.s.mode === "shatter") for (let j = 0; j < 9; j++) {
       const a = j * TAU / 9 + w.t;
@@ -753,6 +859,18 @@ progress::-moz-progress-bar{background:#b497ff}
       b.vx = target * 0.7;
       b.vy = -target * 0.65;
     }
+  }
+  function setRingSpeed(w, b) {
+    const age = w.t - (b.lastPass ?? -Infinity);
+    if (age > streakWindow) b.streak = 0;
+    const pass = (w.s.passBoost ?? defaults.passBoost) / 100 * (1 - easedFraction(age, 0, 0.36));
+    const combo = (w.s.streakBoost ?? defaults.streakBoost) / 100 * (1 - Math.exp(-Math.max(0, b.streak - 1) / 14)) * (1 - easedFraction(age, 0.14, streakWindow));
+    const multiplier = 1 + pass + combo;
+    const change = multiplier / (b.passSpeedMultiplier ?? 1);
+    b.vx *= change;
+    b.vy *= change;
+    b.passSpeedMultiplier = multiplier;
+    recoverSpeed(b, 450 * w.s.speed * multiplier);
   }
   function frameRings(w, dt) {
     const ball = w.bodies[0], camera = w.camera;
@@ -793,7 +911,10 @@ progress::-moz-progress-bar{background:#b497ff}
         hit = true;
       }
     }
-    if (hit) event(w, "hit", b.x, b.y, 0, 0.5, b.i);
+    if (hit) {
+      if (b.streak !== void 0) b.streak = 0;
+      event(w, "hit", b.x, b.y, 0, 0.5, b.i);
+    }
   }
   function arcContact(w, b, r2, before, after, wall) {
     const dx = b.x - X, dy = b.y - Y;
@@ -827,6 +948,7 @@ progress::-moz-progress-bar{background:#b497ff}
     b.y += ny * (penetration + 2e-3);
     const relative = (b.vx - sx) * nx + (b.vy - sy) * ny;
     if (relative >= -1) return;
+    b.streak = 0;
     const incomingSpeed = Math.hypot(b.vx, b.vy);
     const impulse = (1 + w.s.bounce) * relative;
     b.vx -= impulse * nx;
@@ -865,6 +987,13 @@ progress::-moz-progress-bar{background:#b497ff}
       return left;
     };
     return [find(near, false), find(far, true) - 1];
+  }
+  function passRaceRing(w, r2, b) {
+    b.next++;
+    recordRingPass(w, r2, b, b.next, 1);
+    if (b.next === w.goal && w.winner < 0) w.winner = b.i;
+    w.count = Math.max(w.count, b.next);
+    burst(w, b.x, b.y, b.i * 7, 18, 1, b.i);
   }
   function processGaps(w, b, first, last, before, after, wall, time) {
     const { mode } = w.s, race = mode === "escapeRace", bound = b.r + wall;
@@ -909,18 +1038,75 @@ progress::-moz-progress-bar{background:#b497ff}
         }
         return;
       }
-      if (race) {
-        b.next++;
-        event(w, "break", b.x, b.y, goalProgress(w, b.next), 1, i, b.i);
-        if (b.next === w.goal && w.winner < 0) w.winner = b.i;
-        w.count = Math.max(w.count, b.next);
-        burst(w, b.x, b.y, b.i * 7, 18, 1, b.i);
-      } else breakRing(w, r2, b);
+      if (race) passRaceRing(w, r2, b);
+      else breakRing(w, r2, b);
     }
+  }
+  function startFinish(w, race, wall) {
+    if (!w.s.finishAll || !w.ending || w.ending.angle === void 0) return null;
+    const start = Math.max(w.ending.aligned, w.s.duration - Math.min(6, w.s.duration * 0.52));
+    if (w.t < start) return null;
+    const leader = w.bodies.reduce((best, b) => b.on && (!best || race && b.next > best.next) ? b : best, null);
+    const first = w.rings[race ? leader?.next : w.next];
+    if (!leader || !first) return null;
+    const end = w.s.duration - Math.min(0.5, w.s.duration * 0.12);
+    const lead = Math.min(0.44, (end - start) * 0.26);
+    const bound = leader.r + wall;
+    const entryRadius = Math.min(w.dense ? 110 : Infinity, first.r - bound - 2);
+    const exitRadius = w.dense ? entryRadius + 65 : w.rings.at(-1).r + bound + 3;
+    return w.finish = {
+      leader,
+      x: leader.x,
+      y: leader.y,
+      clock: w.t,
+      entryRadius,
+      exitRadius,
+      approachEnd: start + lead,
+      end,
+      scroll: w.ringScroll
+    };
+  }
+  function stepFinish(w, dt, race, wall) {
+    const f = w.finish || startFinish(w, race, wall);
+    if (!f || f.done) return null;
+    const b = f.leader, direction = finaleDirection(w.ending, w.t);
+    const prevX = b.x, prevY = b.y;
+    if (w.t < f.approachEnd) {
+      const blend = easedFraction(w.t, f.clock, Math.max(f.clock + STEP, f.approachEnd));
+      b.x = f.x + (X + Math.cos(direction) * f.entryRadius - f.x) * blend;
+      b.y = f.y + (Y + Math.sin(direction) * f.entryRadius - f.y) * blend;
+    } else {
+      f.rushing = true;
+      const t = clamp((w.t - f.approachEnd) / (f.end - f.approachEnd), 0, 1);
+      const progress = t * (0.16 + 0.84 * t);
+      const radius = f.entryRadius + (f.exitRadius - f.entryRadius) * progress;
+      b.x = X + Math.cos(direction) * radius;
+      b.y = Y + Math.sin(direction) * radius;
+      if (w.dense) {
+        w.ringScroll = f.scroll + (w.total - f.scroll) * progress;
+        w.previousScroll = w.ringScroll;
+      }
+      const clearedRadius = radius + (w.dense ? b.r : -b.r) - wall;
+      let ring;
+      while ((ring = w.rings[race ? b.next : w.next]) && ring.r <= clearedRadius) {
+        b.gates.delete(ring.i);
+        b.entered.delete(ring.i);
+        if (race) passRaceRing(w, ring, b);
+        else breakRing(w, ring, b);
+      }
+      if (t === 1) {
+        f.done = true;
+        f.rushing = false;
+      }
+    }
+    b.vx = (b.x - prevX) / dt;
+    b.vy = (b.y - prevY) / dt;
+    return b;
   }
   function stepRings(w, dt) {
     prepareEnding(w);
     const { s: s2 } = w, race = s2.mode === "escapeRace", wall = s2.thickness / 2;
+    const runner = stepFinish(w, dt, race, wall);
     if (s2.mode === "shrink") {
       const r2 = w.rings[0], old = r2.r;
       w.minRadius = Math.max(48, Math.max(...w.bodies.map((b) => b.r)) * 2.5 + wall);
@@ -928,14 +1114,15 @@ progress::-moz-progress-bar{background:#b497ff}
       r2.radialSpeed = (r2.r - old) / dt;
     }
     let scrollSpeed = 0;
-    if (w.dense) {
-      const lag = w.next - w.ringScroll;
+    if (w.dense && !runner) {
+      const lag = Math.max(0, w.next - w.ringScroll);
       const spacing = w.ringSpacing + 0.072 * lag;
       scrollSpeed = Math.min(lag * 32, Math.max(800, 900 * s2.speed) / spacing);
     }
-    for (const b of w.bodies) if (b.on) recoverSpeed(b, 450 * s2.speed);
-    const fastest = Math.max(0, ...w.bodies.filter((b) => b.on).map((b) => Math.hypot(b.vx, b.vy)));
-    const reach = Math.max(98, ...w.bodies.filter((b) => b.on).map((b) => Math.hypot(b.x - X, b.y - Y) + b.r));
+    const free = w.bodies.filter((b) => b.on && b !== runner);
+    for (const b of free) setRingSpeed(w, b);
+    const fastest = Math.max(0, ...free.map((b) => Math.hypot(b.vx, b.vy)));
+    const reach = Math.max(98, ...free.map((b) => Math.hypot(b.x - X, b.y - Y) + b.r));
     const startRadius = w.dense ? denseRadius(w, w.next) : 0;
     const endRadius = w.dense ? denseRadius(w, w.next, Math.min(w.next, w.ringScroll + scrollSpeed * dt)) : 0;
     const surface = (startRadius - endRadius) / dt + reach * Math.abs(s2.spin) * 1.8;
@@ -943,11 +1130,11 @@ progress::-moz-progress-bar{background:#b497ff}
     const h = dt / sub;
     w.contactStep = h;
     for (let k = 0; k < sub; k++) {
-      if (w.dense) {
+      if (w.dense && !runner) {
         w.previousScroll = w.ringScroll;
-        w.ringScroll = Math.min(w.next, w.ringScroll + scrollSpeed * h);
+        w.ringScroll = Math.max(w.ringScroll, Math.min(w.next, w.ringScroll + scrollSpeed * h));
       }
-      for (const b of w.bodies) {
+      for (const b of free) {
         if (!b.on) continue;
         const oldD = Math.hypot(b.x - X, b.y - Y), time = w.t - dt + h * (k + 1);
         b.vy += s2.gravity * h;
@@ -979,7 +1166,7 @@ progress::-moz-progress-bar{background:#b497ff}
         else if (b.on) moveBox(w, b);
       }
     }
-    if (!race) for (let i = 0; i < w.bodies.length; i++) for (let j = i + 1; j < w.bodies.length; j++) ballsContact(w, w.bodies[i], w.bodies[j]);
+    if (!race) for (let i = 0; i < free.length; i++) for (let j = i + 1; j < free.length; j++) ballsContact(w, free[i], free[j]);
     if (w.visual && w.dense && w.impacts.length && w.t - w.impacts[0].t > 0.36) w.impacts.shift();
     if (w.camera && w.visual) frameRings(w, dt);
   }
@@ -1233,7 +1420,8 @@ progress::-moz-progress-bar{background:#b497ff}
     if (s2.mode === "poly") {
       for (let i = 0; i < s2.balls; i++) {
         const step = period * 6 / (i + 3);
-        if (Math.floor(t / step) > Math.floor((t - STEP) / step)) event(w, "note", X, Y, 0, 0.7, i);
+        const phase = w.orientation / TAU;
+        if (Math.floor(t / step + phase) > Math.floor((t - STEP) / step + phase)) event(w, "note", X, Y, 0, 0.7, i);
       }
     } else if (s2.mode === "spiro") {
       if (Math.floor(t / (period / 2)) > Math.floor((t - STEP) / (period / 2))) event(w, "note", X, Y, 0, 0.45, Math.floor(t / (period / 2)) % 8);
@@ -1290,6 +1478,46 @@ progress::-moz-progress-bar{background:#b497ff}
     const world2 = createWorld(s2, data, false);
     advance(world2, s2.duration);
     return world2.events;
+  }
+
+  // js/scoreboard.js
+  var numberFormat = new Intl.NumberFormat("ru-RU");
+  var formatNumber = (n) => numberFormat.format(n);
+  function ringProgress(w, actor) {
+    const total = w.s.counterTarget === "goal" ? w.goal : w.total;
+    const passed = Math.max(0, Math.min(total, actor?.next ?? w.count));
+    const fraction = total > 0 ? passed / total : 0;
+    return { total, passed, remaining: total - passed, fraction, percent: Math.floor(fraction * 100) };
+  }
+  function ringCounterText(format, p) {
+    if (format === "passed") return formatNumber(p.passed);
+    if (format === "fraction") return formatNumber(p.passed) + " / " + formatNumber(p.total);
+    if (format === "percent") return p.percent + "%";
+    return formatNumber(p.remaining);
+  }
+  function resultContent(w) {
+    const { s: s2, t } = w;
+    if (!s2.result) return null;
+    const winner = w.winner >= 0 ? s2.names.split(",")[w.winner]?.trim() || "Шар " + (w.winner + 1) : "";
+    if (!passableModes.has(s2.mode)) {
+      if (!winner) return null;
+      const text2 = s2.resultText || "{winner} победил";
+      return { title: s2.resultTitle, lines: text2.replaceAll("{winner}", () => winner).split("\n") };
+    }
+    const p = ringProgress(w);
+    const reached = p.total > 0 && p.remaining === 0;
+    const endWindow = t >= Math.max(0, s2.duration - s2.resultSeconds);
+    if (s2.resultWhen === "success" ? !reached : !endWindow) return null;
+    const values = {
+      passed: formatNumber(p.passed),
+      total: formatNumber(p.total),
+      remaining: formatNumber(p.remaining),
+      percent: String(p.percent),
+      winner
+    };
+    const summary = "Пройдено {passed} из {total}";
+    const text = s2.resultText || (winner ? "{winner} победил\n" + summary : summary);
+    return { title: s2.resultTitle, lines: text.replace(/\{(passed|total|remaining|percent|winner)\}/g, (_, key) => values[key]).split("\n") };
   }
 
   // js/render.js
@@ -1361,6 +1589,24 @@ progress::-moz-progress-bar{background:#b497ff}
     }
     return spherical;
   }
+  function drawBallSpin(g, w, b, x, y, r2) {
+    if (!w.ending || w.t <= w.ending.aligned || !w.s.finaleSpin) return;
+    const elapsed = w.t - w.ending.aligned;
+    const angle = b.i + elapsed * (2.7 + w.s.speed) * w.s.finaleSpin / 100 * w.s.direction;
+    g.save();
+    g.translate(x, y);
+    g.rotate(angle);
+    g.globalAlpha = 0.78 * clamp(elapsed * 3, 0, 1);
+    g.strokeStyle = "#4a308a";
+    g.lineWidth = Math.max(0.6, r2 * 0.16);
+    g.lineCap = "round";
+    arc(g, 0, 0, r2 * 0.55, 0.25, Math.PI * 1.13);
+    g.stroke();
+    g.fillStyle = "#a479ff";
+    point(g, r2 * 0.48, -r2 * 0.22, r2 * 0.17);
+    g.fill();
+    g.restore();
+  }
   function balls(g, w, beat, assets, actor) {
     const { s: s2, t } = w;
     for (const b of actor ? [actor] : w.bodies) {
@@ -1414,6 +1660,7 @@ progress::-moz-progress-bar{background:#b497ff}
         g.lineWidth = 2;
         g.stroke();
       }
+      drawBallSpin(g, w, b, b.x, b.y, r2);
       const name = (s2.names || "").split(",")[b.i]?.trim();
       if (name && !actor) {
         g.font = "600 15px Inter, system-ui";
@@ -1424,9 +1671,28 @@ progress::-moz-progress-bar{background:#b497ff}
       }
     }
   }
+  function paintNeonArc(g, color2, width, strength, dense, active, baseLight) {
+    if (strength > 0) {
+      const reach = (dense ? 12 : 25) * Math.sqrt(strength);
+      const spill = dense ? active ? 0.75 : 0.43 : 1;
+      g.lineWidth = width + reach;
+      g.strokeStyle = ink(color2, 48, strength * spill * 0.21);
+      g.stroke();
+      g.lineWidth = width + reach * 0.59;
+      g.strokeStyle = ink(color2, 56, strength * spill * 0.32);
+      g.stroke();
+      g.lineWidth = width + reach * 0.26;
+      g.strokeStyle = ink(color2, 64, strength * spill * 0.53);
+      g.stroke();
+    }
+    g.lineWidth = width;
+    g.strokeStyle = ink(color2, Math.min(97, baseLight + strength * (dense ? 5 : 18)), 0.96);
+    g.stroke();
+  }
   function drawRingStack(g, w, view, actor) {
     const { s: s2, t } = w, { x, y, width, height } = view;
-    const pad = s2.thickness / 2 + (s2.glow ? 10 : 2);
+    const neon = s2.ringGlow / 100;
+    const pad = s2.thickness / 2 + (neon ? 15 : 2);
     const dx = x - X, dy = y - Y, halfW = width / 2 + pad, halfH = height / 2 + pad;
     const near = Math.hypot(Math.max(0, Math.abs(dx) - halfW), Math.max(0, Math.abs(dy) - halfH));
     const far = Math.hypot(Math.abs(dx) + halfW, Math.abs(dy) + halfH);
@@ -1451,15 +1717,8 @@ progress::-moz-progress-bar{background:#b497ff}
           g.arc(X, Y, ring.r, from, to);
         }
       }
-      if (s2.glow) {
-        g.lineWidth = s2.thickness + 4;
-        g.strokeStyle = ink(color2, 57, s2.glow * 25e-4);
-        g.stroke();
-      }
-      const active = actor?.next ?? w.next;
-      g.lineWidth = s2.thickness;
-      g.strokeStyle = ink(color2, i === active ? 83 : 62 + i % 5 * 3, 0.93);
-      g.stroke();
+      const active = i === (actor?.next ?? w.next);
+      paintNeonArc(g, color2, s2.thickness, neon, false, active, active ? 83 : 62 + i % 5 * 3);
     }
   }
   function drawRingRace(g, w, meter, assets, thumbnail) {
@@ -1491,7 +1750,7 @@ progress::-moz-progress-bar{background:#b497ff}
         g.fillStyle = ink(hue(w.s, b.i * 8), 82);
         g.textAlign = "center";
         g.textBaseline = "middle";
-        const label = name + (w.s.counter ? " · " + Math.max(0, w.goal - b.next) : "");
+        const label = name + (visibleRingCounter(w) ? " · " + ringCounterText(w.s.counterFormat, ringProgress(w, b)) : "");
         g.fillText(label, centerX, y + cellHeight - 17, cellWidth - 18);
       }
       g.restore();
@@ -1501,6 +1760,7 @@ progress::-moz-progress-bar{background:#b497ff}
   var densePoint = (x, y) => ({ x, y: y - Y + denseCenterY });
   function drawDenseRings(g, w) {
     const { s: s2, t } = w, palette = palettes[s2.palette] || palettes.Laser;
+    const neon = s2.ringGlow / 100;
     const tint = s2.mode === "mass" && s2.palette === "Laser" ? 27 + 14.1 * t : palette[0] + 6 * t;
     const far = Math.hypot(W / 2, Math.max(denseCenterY, H - denseCenterY)) + 12;
     g.lineCap = "round";
@@ -1509,27 +1769,98 @@ progress::-moz-progress-bar{background:#b497ff}
       if (r2 > far) break;
       if (ring.dead) continue;
       const a = rotateGap(w, ring), color2 = s2.rainbow ? hue(s2, i, t) : tint + i * (s2.mode === "vortex" ? 0.49 : 0.058);
-      const width = s2.thickness;
       const half = gapHalf(w, ring);
       arc(g, X, denseCenterY, r2, a + half, a + TAU - half);
-      if (s2.glow) {
-        g.lineWidth = width + 2.2;
-        g.strokeStyle = ink(color2, 68, s2.glow * 1e-3);
-        g.stroke();
-      }
-      g.lineWidth = width;
-      g.strokeStyle = "hsla(" + color2 + ",52%," + (i === w.next ? 94 : 87 + i % 4) + "%,.94)";
-      g.stroke();
+      paintNeonArc(g, color2, s2.thickness, neon, true, i === w.next, i === w.next ? 94 : 87 + i % 4);
     }
   }
-  function denseGauge(g, w) {
+  function hudCard(g, { x, y, size, color: color2, opacity, background, boxColor, label, lines, fraction }) {
+    if (!opacity) return;
     g.save();
-    g.font = "850 49px Inter, system-ui";
+    g.globalAlpha *= opacity / 100;
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.fillStyle = "#dad5e46d";
-    g.fillText(Math.max(0, w.goal - w.count).toLocaleString("en-US"), X, denseCenterY);
+    const labelSize = Math.min(26, Math.max(10, size * 0.35)), lineHeight = size * 1.19;
+    const maxWidth = W - 44;
+    g.font = "800 " + size + "px Inter, system-ui";
+    let width = Math.max(1, ...lines.map((line3) => g.measureText(line3).width));
+    if (label) {
+      g.font = "650 " + labelSize + "px Inter, system-ui";
+      width = Math.max(width, g.measureText(label).width);
+    }
+    width = Math.min(maxWidth, fraction === void 0 ? width : Math.max(100, width));
+    const labelHeight = label ? labelSize + 8 : 0;
+    const barHeight = fraction === void 0 ? 0 : 13, padding = 10;
+    const blockHeight = labelHeight + lineHeight * lines.length + barHeight;
+    const top = y - blockHeight / 2;
+    if (background) {
+      g.save();
+      g.globalAlpha *= background / 100;
+      g.fillStyle = boxColor;
+      g.beginPath();
+      g.roundRect(x - width / 2 - padding, top - padding, width + 2 * padding, blockHeight + 2 * padding, 12);
+      g.fill();
+      g.restore();
+    }
+    g.fillStyle = color2;
+    if (label) g.fillText(label, x, top + labelSize / 2, width);
+    g.font = "800 " + size + "px Inter, system-ui";
+    lines.forEach((line3, i) => g.fillText(line3, x, top + labelHeight + (i + 0.5) * lineHeight, width));
+    if (barHeight) {
+      const barWidth = Math.max(100, width);
+      const left = x - barWidth / 2, barY = top + blockHeight - 4;
+      g.save();
+      g.globalAlpha *= 0.25;
+      g.fillRect(left, barY, barWidth, 4);
+      g.restore();
+      g.fillRect(left, barY, barWidth * fraction, 4);
+    }
     g.restore();
+  }
+  function visibleRingCounter(w) {
+    return w.s.counter && !(w.s.counterHideOnResult && resultContent(w));
+  }
+  function drawRingCounter(g, w) {
+    const { s: s2 } = w, p = ringProgress(w);
+    const y = s2.counterY ? H * s2.counterY / 100 : w.dense ? denseCenterY : w.s.mode === "escapeRace" ? H * 0.043 : H * 0.81;
+    const label = s2.counterLabel || (w.dense || w.s.mode === "escapeRace" ? "" : {
+      remaining: "ОСТАЛОСЬ КОЛЕЦ",
+      passed: "ПРОЙДЕНО КОЛЕЦ",
+      fraction: "КОЛЬЦА",
+      percent: "ПРОГРЕСС"
+    }[s2.counterFormat]);
+    hudCard(g, {
+      x: W * s2.counterX / 100,
+      y,
+      size: s2.counterSize,
+      color: s2.counterColor,
+      opacity: s2.counterOpacity,
+      background: s2.counterBackground,
+      boxColor: s2.counterBoxColor,
+      label,
+      lines: [ringCounterText(s2.counterFormat, p)],
+      fraction: s2.counterBar ? p.fraction : void 0
+    });
+  }
+  function drawStreak(g, w) {
+    if (!w.s.streakBoost || !passableModes.has(w.s.mode)) return;
+    let streak = 0;
+    for (const ball of w.bodies) {
+      if (w.t - ball.lastPass <= 0.46) streak = Math.max(streak, ball.streak);
+    }
+    if (streak < 2) return;
+    const y = w.dense ? H * 0.593 : w.s.mode === "escapeRace" ? H * 0.082 : H * 0.748;
+    hudCard(g, {
+      x: X,
+      y,
+      size: 17,
+      color: "#ffdd91",
+      opacity: 100,
+      background: 78,
+      boxColor: "#301528",
+      label: "",
+      lines: ["STREAK ×" + formatNumber(streak)]
+    });
   }
   function drawDenseBodies(g, w) {
     const { s: s2 } = w;
@@ -1590,6 +1921,7 @@ progress::-moz-progress-bar{background:#b497ff}
       g.fillStyle = s2.material === "glass" ? white : material(g, { ...b, x: p.x, y: p.y }, core, s2, 0);
       point(g, p.x, p.y, core);
       g.fill();
+      drawBallSpin(g, w, b, p.x, p.y, core);
     }
   }
   function drawDenseImpact(g, w) {
@@ -1647,7 +1979,7 @@ progress::-moz-progress-bar{background:#b497ff}
   function drawDenseScene(g, w, recent, thumbnail) {
     drawDenseRings(g, w);
     drawDenseImpact(g, w);
-    if (w.s.counter && !thumbnail) denseGauge(g, w);
+    if (!thumbnail && visibleRingCounter(w)) drawRingCounter(g, w);
     drawDenseBodies(g, w);
     const project = (object) => {
       return { ...object, ...densePoint(object.x, object.y) };
@@ -1829,10 +2161,10 @@ progress::-moz-progress-bar{background:#b497ff}
     }
   }
   function patterns(g, w, meter) {
-    const { s: s2, t } = w, { energy, band } = meter, h = hue(s2, 3, t * 0.2), beat = energy * (s2.beatSync ? 1 : 0), period = 60 / s2.bpm;
-    const color2 = (i, a = 1) => ink(hue(s2, i, t * 0.4), 66, a);
+    const { s: s2, t, orientation, motionPhase } = w, { energy, band } = meter, h = hue(s2, 3 + orientation * 6, t * 0.2), beat = energy * (s2.beatSync ? 1 : 0), period = 60 / s2.bpm;
+    const color2 = (i, a = 1) => ink(hue(s2, i + orientation * 6, t * 0.4), 66, a);
     if (s2.mode === "spiro") {
-      const rot = t * 0.7;
+      const rot = t * 0.7 + orientation;
       const loop = (i) => {
         const a = i * 0.023 + rot;
         return [X + 147 * Math.cos(a) + 74 * Math.cos(a * 5 + rot), Y + 147 * Math.sin(a) - 74 * Math.sin(a * 5 + rot)];
@@ -1855,7 +2187,7 @@ progress::-moz-progress-bar{background:#b497ff}
       g.fill();
     } else if (s2.mode === "poly") {
       for (let i = 0; i < Math.min(28, s2.balls); i++) {
-        const r2 = 28 + i * 210 / Math.max(4, s2.balls - 1), p = t / (period * 6 / (i + 3)), a = Math.PI + p % 1 * Math.PI * 2;
+        const r2 = 28 + i * 210 / Math.max(4, s2.balls - 1), p = t / (period * 6 / (i + 3)), a = Math.PI + orientation + p % 1 * TAU;
         g.strokeStyle = color2(i * 4, 0.55);
         g.lineWidth = 2;
         point(g, X, Y, r2);
@@ -1870,7 +2202,7 @@ progress::-moz-progress-bar{background:#b497ff}
         g.lineWidth = 1.6;
         g.strokeStyle = color2(j * 4, 0.78);
         g.fillStyle = color2(j * 4, 0.06);
-        const phase = t * (j % 2 === 0 ? 0.14 : -0.1) + j * 0.16;
+        const phase = t * (j % 2 === 0 ? 0.14 : -0.1) + j * 0.16 + orientation * (1 + j * 0.04);
         for (let i = 0; i < n; i++) {
           const a = i * TAU / n + phase;
           g.save();
@@ -1888,7 +2220,7 @@ progress::-moz-progress-bar{background:#b497ff}
       grad.addColorStop(0, color2(28));
       grad.addColorStop(1, color2(1, 0.5));
       for (let i = 0; i < 60; i++) {
-        const a = band(Math.floor(i / 5)), ht = 8 + Math.max(0, a) * 245 * (0.82 + 0.18 * Math.sin(i * 1.7 + t * 2.4));
+        const a = band(Math.floor(i / 5)), ht = 8 + Math.max(0, a) * 245 * (0.82 + 0.18 * Math.sin(i * 1.7 + t * 2.4 + orientation)) + Math.sin(i * 0.87 + orientation) * motionPhase * 7;
         g.fillStyle = grad;
         g.fillRect(50 + i * 8.3, baseline - ht, 5.9, ht);
         g.fillStyle = color2(i, 0.15);
@@ -1905,7 +2237,7 @@ progress::-moz-progress-bar{background:#b497ff}
         g.strokeStyle = color2(i * 2, 0.15 + i * 0.026);
         g.beginPath();
         for (let j = 0; j <= 80; j++) {
-          const a = j * TAU / 80, r2 = 18 + i * 11 + beat * (7 + i * 1.1) + Math.sin(a * 7 + t * 2 + i * 0.4) * band(i % 12) * 13;
+          const a = j * TAU / 80, r2 = 18 + i * 11 + beat * (7 + i * 1.1) + Math.sin(a * 7 + t * 2 + i * 0.4 + orientation) * (band(i % 12) * 13 + motionPhase * 3);
           g.lineTo(X + Math.cos(a) * r2, Y + Math.sin(a) * r2);
         }
         g.closePath();
@@ -1923,16 +2255,16 @@ progress::-moz-progress-bar{background:#b497ff}
         g.fillStyle = col;
         if (piano) {
           g.beginPath();
-          g.roundRect(x - key * 0.34, bottom - offset - 38, key * 0.68, 37, 5);
+          g.roundRect(x - key * 0.34, bottom - offset - 38, key * (0.68 - motionPhase * 0.14), 37, 5);
           g.fill();
         } else {
-          const source = nt.pitch % 2 ? 492 : 107, f = clamp(1 - (nt.t - t) / 1.42, 0, 1);
+          const source = (nt.pitch % 2 ? 492 : 107) + Math.sin(orientation + nt.pitch) * motionPhase * 44, f = clamp(1 - (nt.t - t) / 1.42, 0, 1);
           point(g, source + (x - source) * f, bottom - 480 * (1 - f) * (0.8 + f), 8.5);
           g.fill();
         }
       }
       for (let i = 0; i < keys; i++) {
-        g.fillStyle = active.has(i) ? color2(i * 2.7) : piano ? i % 5 === 2 ? "#5a5573" : "#cac5dd" : color2(i * 4, 0.6);
+        g.fillStyle = active.has(i) ? color2(i * 2.7) : piano ? i % 5 === 2 ? "#5a5573" : motionPhase ? color2(i * 0.8, 0.46) : "#cac5dd" : color2(i * 4, 0.6);
         g.beginPath();
         g.roundRect(54 + i * key, bottom, key - 2, piano ? 65 : 25 + i * 2.1, 4);
         g.fill();
@@ -1983,50 +2315,113 @@ progress::-moz-progress-bar{background:#b497ff}
   var segmenter = globalThis.Intl?.Segmenter ? new Intl.Segmenter(void 0, { granularity: "grapheme" }) : null;
   var characters = (line3) => segmenter ? Array.from(segmenter.segment(line3), (s2) => s2.segment) : Array.from(line3);
   function lineWidth(g, line3, spacing) {
-    const text = characters(line3);
     if ("letterSpacing" in g || !spacing) return g.measureText(line3).width;
-    return Math.max(0, text.reduce((v, c) => v + g.measureText(c).width + spacing, 0) - spacing);
+    return Math.max(0, characters(line3).reduce((v, c) => v + g.measureText(c).width + spacing, 0) - spacing);
   }
-  function watermarkLayout(g, s2, t, assets = {}) {
-    const custom = assets.markBitmap;
-    const font = s2.font === "Custom" && assets.fontFamily ? assets.fontFamily : s2.font === "Custom" ? "Arial" : s2.font;
-    g.font = (s2.bold ? "700" : "400") + " " + s2.markSize + 'px "' + font + '", Inter, sans-serif';
-    const lines = s2.markText.split("\n").slice(0, 10);
+  function textLayer(s2, layer, assets = {}) {
+    const isTitle = layer === "title";
+    const result = { text: isTitle ? s2.title : s2.markText, enabled: isTitle || s2.watermark };
+    for (const key of Object.keys(textStyleDefaults)) result[key] = s2[isTitle ? titleKey(key) : key];
+    result.fontFamily = isTitle ? assets.titleFontFamily : assets.fontFamily;
+    result.bitmap = isTitle ? assets.titleBitmap : assets.markBitmap;
+    return result;
+  }
+  function textLayout(g, s2) {
+    const font = s2.font === "Custom" ? s2.fontFamily || "Arial" : s2.font;
+    g.font = (s2.markItalic ? "italic " : "") + (s2.bold ? "700" : "400") + " " + s2.markSize + 'px "' + font + '", Inter, sans-serif';
     if ("letterSpacing" in g) g.letterSpacing = s2.spacing + "px";
-    const widths = lines.map((l) => lineWidth(g, l, s2.spacing));
-    const idealWidth = custom?.width ?? Math.max(1, ...widths);
-    const lineHeight = s2.markSize * 1.23;
-    const width = custom ? custom.width : idealWidth, height = custom ? custom.height : lines.length * lineHeight;
-    return { lines, widths, width, height, lineHeight, x: W * s2.markX / 100, y: H * s2.markY / 100 };
-  }
-  function drawMark(g, s2, t, assets = {}) {
-    if (!s2.watermark || !s2.markText.trim()) return;
-    g.save();
-    const bounds = watermarkLayout(g, s2, t, assets), { lines, widths, lineHeight, x, y } = bounds;
-    const anim = clamp(t / 0.72, 0, 1), slide = s2.markAnim === "rise" ? (1 - anim) ** 3 * 41 : 0;
-    g.globalAlpha = s2.opacity / 100 * (s2.markAnim === "none" ? 1 : anim);
-    if (assets.markBitmap) {
-      g.drawImage(assets.markBitmap.image, x - bounds.width / 2, y + slide - bounds.height / 2, bounds.width, bounds.height);
-      g.restore();
-      return;
+    const text = s2.markCase === "upper" ? s2.text.toLocaleUpperCase() : s2.markCase === "lower" ? s2.text.toLocaleLowerCase() : s2.text;
+    const max = W * s2.markWidth / 100;
+    const lines = [];
+    for (const paragraph of text.split("\n")) {
+      let line3 = "";
+      for (let word of paragraph.split(/\s+/)) {
+        if (line3 && word && lineWidth(g, line3 + " " + word, s2.spacing) > max) {
+          lines.push(line3);
+          line3 = "";
+        }
+        if (lineWidth(g, word, s2.spacing) > max) {
+          let piece = "";
+          for (const ch of characters(word)) {
+            if (piece && lineWidth(g, piece + ch, s2.spacing) > max) {
+              lines.push(piece);
+              piece = "";
+            }
+            piece += ch;
+          }
+          word = piece;
+        }
+        line3 += (line3 && word ? " " : "") + word;
+      }
+      lines.push(line3);
     }
-    paintText(g, s2, lines, widths, lineHeight, x, y + slide);
-    g.restore();
+    const widths = lines.map((l) => lineWidth(g, l, s2.spacing));
+    const lineHeight = s2.markSize * s2.markLineHeight / 100;
+    const width = Math.max(1, ...widths);
+    const height = (lines.length - 1) * lineHeight + s2.markSize * 1.23;
+    return { lines, widths, lineHeight, width, height };
   }
-  function paintText(g, s2, lines, widths, lineHeight, x, y) {
+  function animationProgress(kind, p, leaving = false) {
+    if (kind === "none") return { alpha: 1, dy: 0, scale: 1 };
+    const ease = 1 - (1 - p) ** 3;
+    return {
+      alpha: p,
+      dy: kind === "rise" ? (1 - ease) * (leaving ? -41 : 41) : 0,
+      scale: kind === "zoom" ? 0.64 + 0.36 * ease : 1
+    };
+  }
+  function textPlacement(g, settings, t, assets = {}, layer = "mark") {
+    const s2 = textLayer(settings, layer, assets);
+    if (!s2.enabled || !s2.text?.trim()) return null;
+    const end = s2.markEnd > 0 ? Math.min(settings.duration, s2.markEnd) : settings.duration;
+    if (t < s2.markStart || t > end || end < s2.markStart) return null;
+    const enter = animationProgress(s2.markAnim, clamp((t - s2.markStart) / s2.markAnimTime, 0, 1));
+    const exit = animationProgress(s2.markExit, clamp((end - t) / s2.markExitTime, 0, 1), true);
+    const bounds = s2.bitmap || textLayout(g, s2);
+    return {
+      s: s2,
+      bounds,
+      x: W * s2.markX / 100,
+      y: H * s2.markY / 100 + enter.dy + exit.dy,
+      alpha: s2.opacity / 100 * enter.alpha * exit.alpha,
+      scale: enter.scale * exit.scale,
+      angle: s2.markAngle * Math.PI / 180
+    };
+  }
+  function paintText(g, s2, b) {
+    const { lines, widths, lineHeight, width, height } = b;
+    if (s2.markBoxOpacity) {
+      g.save();
+      g.globalAlpha *= s2.markBoxOpacity / 100;
+      g.fillStyle = s2.markBoxColor;
+      const p = s2.markPadding;
+      g.beginPath();
+      g.roundRect(-width / 2 - p, -height / 2 - p, width + 2 * p, height + 2 * p, s2.markRadius);
+      g.fill();
+      g.restore();
+    }
     g.textBaseline = "middle";
     g.textAlign = "left";
     g.lineJoin = "round";
     g.lineWidth = s2.outline * 2;
     g.strokeStyle = s2.outlineColor;
-    g.fillStyle = s2.markColor;
-    const run = (blur, color2, offset) => {
+    let fill = s2.markColor;
+    if (s2.markGradient) {
+      const angle = s2.markGradientAngle * Math.PI / 180, dx = Math.cos(angle), dy = Math.sin(angle);
+      const radius = (width * Math.abs(dx) + height * Math.abs(dy)) / 2;
+      fill = g.createLinearGradient(-dx * radius, -dy * radius, dx * radius, dy * radius);
+      fill.addColorStop(0, s2.markColor);
+      fill.addColorStop(1, s2.markColor2);
+    }
+    g.fillStyle = fill;
+    const run = (blur, color2, x, y) => {
       g.shadowBlur = blur;
       g.shadowColor = color2;
-      g.shadowOffsetY = offset;
+      g.shadowOffsetX = x;
+      g.shadowOffsetY = y;
       lines.forEach((l, i) => {
-        let at = x - widths[i] / 2;
-        const yy = y + (i - (lines.length - 1) / 2) * lineHeight;
+        let at = s2.markAlign === "left" ? -width / 2 : s2.markAlign === "right" ? width / 2 - widths[i] : -widths[i] / 2;
+        const yy = (i - (lines.length - 1) / 2) * lineHeight;
         const native = "letterSpacing" in g || !s2.spacing;
         for (const word of native ? [l] : characters(l)) {
           if (s2.outline) g.strokeText(word, at, yy);
@@ -2035,19 +2430,37 @@ progress::-moz-progress-bar{background:#b497ff}
         }
       });
     };
-    if (s2.shadow) run(s2.shadow, "#03020b", s2.shadow * 0.42);
-    run(s2.markGlow, s2.markColor, 0);
+    if (s2.shadow || s2.markShadowX || s2.markShadowY) run(s2.shadow, s2.markShadowColor, s2.markShadowX, s2.markShadowY);
+    run(s2.markGlow, s2.markColor, 0, 0);
   }
-  async function makeMarkBitmap(s2, fontFamily) {
-    if (!s2.watermark || !s2.markText.trim()) return null;
+  function drawTextLayer(g, settings, t, assets, layer) {
+    g.save();
+    const placement = textPlacement(g, settings, t, assets, layer);
+    if (placement) {
+      const { s: s2, bounds, x, y, alpha, scale, angle } = placement;
+      g.globalAlpha *= alpha;
+      g.translate(x, y);
+      g.rotate(angle);
+      g.scale(scale, scale);
+      if (s2.bitmap) g.drawImage(s2.bitmap.image, -bounds.width / 2, -bounds.height / 2, bounds.width, bounds.height);
+      else paintText(g, s2, bounds);
+    }
+    g.restore();
+  }
+  async function makeTextBitmap(settings, assets, layer) {
+    const s2 = textLayer(settings, layer, assets);
+    if (!s2.enabled || !s2.text?.trim()) return null;
     const c = document.createElement("canvas"), g = c.getContext("2d");
-    const b = watermarkLayout(g, s2, 0, { fontFamily }), pad = 2 + Math.ceil(s2.outline + s2.shadow * 1.8 + s2.markGlow * 2);
-    const scale = s2.resolution / W, width = Math.ceil(b.width + pad * 2), height = Math.ceil(b.height + pad * 2);
+    const b = textLayout(g, s2);
+    const pad = 4 + Math.ceil(s2.outline + Math.max(s2.markPadding, s2.shadow * 2 + Math.max(Math.abs(s2.markShadowX), Math.abs(s2.markShadowY)), s2.markGlow * 2));
+    const width = Math.ceil(b.width + pad * 2), height = Math.ceil(b.height + pad * 2);
+    const scale = Math.min(settings.resolution / W, 8192 / height, 8192 / width);
     c.width = Math.ceil(width * scale);
     c.height = Math.ceil(height * scale);
     g.scale(scale, scale);
-    watermarkLayout(g, s2, 0, { fontFamily });
-    paintText(g, s2, b.lines, b.widths, b.lineHeight, width / 2, height / 2);
+    g.translate(width / 2, height / 2);
+    textLayout(g, s2);
+    paintText(g, s2, b);
     return { image: await createImageBitmap(c), width, height };
   }
   function overlays(g, w, thumbnail) {
@@ -2056,21 +2469,19 @@ progress::-moz-progress-bar{background:#b497ff}
     g.save();
     g.textAlign = "center";
     g.textBaseline = "middle";
-    if (s2.title.trim()) {
-      g.fillStyle = "#f6efff";
-      g.shadowBlur = 16;
-      g.shadowColor = "#080710";
-      g.font = "bold 38px Inter, system-ui";
-      g.fillText(s2.title, X, 125, 535);
-      g.shadowBlur = 0;
-    }
-    if (s2.counter && !w.dense && w.total > 0 && w.count <= w.total && !["battle", "thread", "royale", "photo", "triangle", "fusion", "escapeRace", "bounce", "shrink"].includes(s2.mode)) {
-      g.fillStyle = "#c5b9df";
-      g.font = "600 13px Inter, system-ui";
-      g.fillText(s2.mode === "elimination" ? "В ИГРЕ" : "ОСТАЛОСЬ КОЛЕЦ", X, 845);
-      g.font = "700 30px Inter, system-ui";
-      g.fillStyle = "#f9f2ff";
-      g.fillText(String(Math.max(0, (w.goal ?? w.total) - w.count) + (s2.mode === "elimination" ? 1 : 0)), X, 878);
+    if (!w.dense && passableModes.has(s2.mode) && visibleRingCounter(w)) drawRingCounter(g, w);
+    if (s2.counter && s2.mode === "elimination") {
+      hudCard(g, {
+        x: W * s2.counterX / 100,
+        y: s2.counterY ? H * s2.counterY / 100 : H * 0.81,
+        size: s2.counterSize,
+        color: s2.counterColor,
+        opacity: s2.counterOpacity,
+        background: s2.counterBackground,
+        boxColor: s2.counterBoxColor,
+        label: s2.counterLabel || "В ИГРЕ",
+        lines: [formatNumber(s2.balls - w.count)]
+      });
     }
     if (s2.counter && s2.mode === "war") {
       let n = 0;
@@ -2088,11 +2499,18 @@ progress::-moz-progress-bar{background:#b497ff}
         g.fillText(String(b.points), 102 + i * 395 / Math.max(1, Math.min(w.bodies.length, 8) - 1), 170);
       });
     }
-    if (s2.counter && w.winner >= 0) {
-      g.font = "700 25px Inter, system-ui";
-      g.fillStyle = "#fff7ff";
-      g.fillText((s2.names.split(",")[w.winner]?.trim() || "Шар " + (w.winner + 1)) + " победил", X, 948, 465);
-    }
+    const result = resultContent(w);
+    if (result) hudCard(g, {
+      x: W * s2.resultX / 100,
+      y: H * s2.resultY / 100,
+      size: s2.resultSize,
+      color: s2.resultColor,
+      opacity: s2.resultOpacity,
+      background: s2.resultBackground,
+      boxColor: s2.resultBoxColor,
+      label: result.title,
+      lines: result.lines
+    });
     g.restore();
   }
   function render(g, w, assets = {}, thumbnail = false) {
@@ -2129,7 +2547,11 @@ progress::-moz-progress-bar{background:#b497ff}
       g.globalAlpha = 1;
     }
     overlays(g, w, thumbnail);
-    if (!thumbnail) drawMark(g, s2, t, assets);
+    if (!thumbnail) {
+      drawStreak(g, w);
+      drawTextLayer(g, s2, t, assets, "title");
+      drawTextLayer(g, s2, t, assets, "mark");
+    }
   }
 
   // js/audio.js
@@ -2142,6 +2564,54 @@ progress::-moz-progress-bar{background:#b497ff}
     const length = Math.min(buffer.duration - offset, s2.trimLength || Infinity);
     return { offset, length };
   };
+  function trackSamples(buffer, s2) {
+    const { offset, length } = windowOf(buffer, s2);
+    const rate = buffer.sampleRate;
+    const start = Math.min(buffer.length - 1, Math.round(offset * rate));
+    const end = Math.min(buffer.length, Math.max(start + 1, Math.round((offset + length) * rate)));
+    const repeats = !s2.matchTrack && s2.duration * rate > end - start + 0.5;
+    const overlap = repeats ? Math.floor(Math.min(rate * 0.06, (end - start) * 0.2)) : 0;
+    return { rate, start, end, repeats, overlap, period: end - start - overlap };
+  }
+  function blendLoop(channel, track, index) {
+    const head = channel[track.start + index];
+    if (index >= track.overlap) return head;
+    const mix = smooth(index / track.overlap);
+    return channel[track.start + track.period + index] * (1 - mix) + head * mix;
+  }
+  function trackSample(channel, track, time) {
+    if (!track.repeats) return track.start + time < track.end ? channel[track.start + time] : 0;
+    if (time < track.period) return channel[track.start + time];
+    return blendLoop(channel, track, (time - track.period) % track.period);
+  }
+  function scheduleTrack(ctx2, music, audio, s2) {
+    const track = trackSamples(audio, s2);
+    const { rate, start, end, repeats, period } = track;
+    const intro = ctx2.createBufferSource(), gain = ctx2.createGain();
+    intro.buffer = audio;
+    intro.connect(gain).connect(music);
+    const span = Math.min(s2.duration, (repeats ? period : end - start) / rate);
+    const fade = Math.min(0.014, span / 2);
+    gain.gain.setValueAtTime(0, 0);
+    gain.gain.linearRampToValueAtTime(1, fade);
+    if (!repeats) {
+      gain.gain.setValueAtTime(1, span - fade);
+      gain.gain.linearRampToValueAtTime(0, span);
+    }
+    intro.start(0, start / rate, span);
+    if (!repeats) return;
+    const loop = ctx2.createBuffer(audio.numberOfChannels, period, rate);
+    for (let ch = 0; ch < audio.numberOfChannels; ch++) {
+      const input = audio.getChannelData(ch), output = loop.getChannelData(ch);
+      output.set(input.subarray(start, start + period));
+      for (let i = 0; i < track.overlap; i++) output[i] = blendLoop(input, track, i);
+    }
+    const repeat = ctx2.createBufferSource();
+    repeat.buffer = loop;
+    repeat.loop = true;
+    repeat.connect(music);
+    repeat.start(period / rate);
+  }
   function trackTimeline(s2, buffer) {
     if (!s2.matchTrack || s2.music !== "file" || !buffer) return s2;
     const { length } = windowOf(buffer, s2);
@@ -2226,8 +2696,7 @@ progress::-moz-progress-bar{background:#b497ff}
         notes: s2.midi ? midi : []
       };
     }
-    const { offset, length } = windowOf(buffer, s2), channel = buffer.getChannelData(0), sr = buffer.sampleRate;
-    const end = Math.min(channel.length, Math.round((offset + length) * sr));
+    const track = trackSamples(buffer, s2), channel = buffer.getChannelData(0), sr = track.rate;
     const energy = new Float32Array(n), bands = new Float32Array(n * 12), bass = new Float32Array(n), flux = new Float32Array(n);
     const pitches = [55, 82, 123, 184, 276, 414, 621, 932, 1398, 2097, 3145, 4600];
     const sampleStep = Math.max(1, Math.floor(sr / 11200));
@@ -2236,10 +2705,10 @@ progress::-moz-progress-bar{background:#b497ff}
     const cache = new Float32Array(take), notes = [];
     let maxBass = 8e-3, maxFlux = 1e-3, maxMag = 0.012, lastNote = -1, bassSmooth = 0.01;
     for (let j = 0; j < n; j++) {
-      const start = Math.floor((offset + (s2.matchTrack ? j * hop : j * hop % length)) * sr);
+      const start = Math.floor(j * hop * sr);
       for (let i = 0; i < take; i++) {
         const index = start + i * sampleStep;
-        cache[i] = index < end ? channel[index] * window2[i] : 0;
+        cache[i] = trackSample(channel, track, index) * window2[i];
       }
       for (let k = 0; k < 12; k++) {
         const c = coefficients[k];
@@ -2298,62 +2767,58 @@ progress::-moz-progress-bar{background:#b497ff}
     osc.stop(t + length + 1e-3);
   }
   function musicGraph(ctx2, s2, events, dst) {
-    const gain = ctx2.createGain(), low = ctx2.createBiquadFilter(), shelf = ctx2.createBiquadFilter();
+    const gain = ctx2.createGain(), wall = ctx2.createBiquadFilter(), low = ctx2.createBiquadFilter();
+    const shelf = ctx2.createBiquadFilter();
+    wall.type = "highshelf";
+    wall.frequency.value = 760;
     low.type = "lowpass";
-    low.Q.value = 0.27;
+    low.Q.value = Math.SQRT1_2;
     shelf.type = "lowshelf";
     shelf.frequency.value = 126;
-    low.connect(shelf).connect(gain).connect(dst);
-    const gated = ["escape", "mass", "vortex", "shatter", "maze", "elimination", "escapeRace"].includes(s2.mode);
-    const values = (p) => [
-      (s2.initialGain + (s2.finalGain - s2.initialGain) * smooth(p)) / 100,
-      18500 * Math.pow(18500 * Math.pow(10, -s2.muffle / 38) / 18500, 1 - smooth(p)),
-      -Math.min(4, s2.muffle / 25) * (1 - p) + s2.bass * p
-    ];
-    const controls = [gain.gain, low.frequency, shelf.gain], begin = gated ? values(0) : values(1);
-    for (let i = 0; i < 3; i++) controls[i].setValueAtTime(begin[i], 0);
-    if (!gated) return low;
-    const attack = 9e-3 + (100 - s2.reveal) * 31e-5;
-    const release = 0.105 + (100 - s2.reveal) * 11e-4;
-    const hold = 0.14;
-    const ending = endingTimes(s2);
-    const complete = ending ? Infinity : events.find((e) => e.kind === "break" && e.p === 1)?.t ?? Infinity;
-    let highest = 0, releaseAt = -Infinity;
-    const automate = (progress, t, tau) => {
-      if (t >= s2.duration) return;
-      const target = values(progress);
-      for (let i = 0; i < 3; i++) controls[i].setTargetAtTime(target[i], t, tau);
+    wall.connect(low).connect(shelf).connect(gain).connect(dst);
+    const gated = ringModes.has(s2.mode);
+    const openGain = s2.finalGain / 100;
+    const roomGain = openGain * clamp(s2.initialGain, 30, 100) / 100;
+    const wallDepth = 15 * s2.muffle / 100;
+    const values = (p) => {
+      const openness = smooth(p);
+      return [
+        roomGain + (openGain - roomGain) * openness,
+        -wallDepth * (1 - openness),
+        18500 - 10500 * (s2.muffle / 100) * (1 - openness),
+        s2.bass * openness
+      ];
     };
-    let floorTick = 0, currentLevel = 0;
-    const floorAt = (t) => ending ? smooth(clamp((t - ending.start) / (ending.full - ending.start), 0, 1)) : 0;
-    const writeFloorUntil = (t) => {
-      if (!ending) return;
-      while (ending.start + floorTick / 30 < Math.min(t, ending.full)) {
-        const at = ending.start + floorTick++ / 30;
-        automate(currentLevel + (1 - currentLevel) * floorAt(at), at, attack);
-      }
-    };
-    const schedule = (p, t, tau) => {
-      if (!Number.isFinite(t)) return;
-      writeFloorUntil(t);
-      currentLevel = p;
-      if (!ending || t < ending.full) automate(p + (1 - p) * floorAt(t), t, tau);
-    };
-    for (const e of events) {
-      if (e.kind !== "gap" || e.t >= s2.duration || e.t > complete) continue;
-      if (e.t > releaseAt) {
-        if (releaseAt < complete && releaseAt >= 0) schedule(0.83 * Math.pow(highest, 0.72), releaseAt, release);
-        schedule(0.87 + 0.13 * Math.max(highest, e.p), e.t, attack);
-      }
-      highest = Math.max(highest, e.p);
-      releaseAt = e.t + hold;
+    const controls = [gain.gain, wall.gain, low.frequency, shelf.gain];
+    if (!gated) {
+      const profile = values(1);
+      for (let i = 0; i < controls.length; i++) controls[i].setValueAtTime(profile[i], 0);
+      return wall;
     }
-    if (releaseAt < complete && releaseAt >= 0) schedule(0.83 * Math.pow(highest, 0.72), releaseAt, release);
-    if (ending) {
-      writeFloorUntil(ending.full);
-      automate(1, ending.full, attack);
-    } else automate(1, complete, attack);
-    return low;
+    const attack = 9e-3 + (100 - s2.reveal) * 31e-5;
+    const release = 0.053 + (100 - s2.reveal) * 68e-5;
+    const hold = 0.105;
+    const frames = Math.max(2, Math.ceil(s2.duration * 120) + 1);
+    const curves = controls.map(() => new Float32Array(frames));
+    const dt = s2.duration / (frames - 1);
+    const attackStep = 1 - Math.exp(-dt / attack), releaseStep = 1 - Math.exp(-dt / release);
+    let eventIndex = 0, lastPass = -Infinity, cleared = false, level = 0;
+    for (let frame = 0; frame < frames; frame++) {
+      const t = frame * dt;
+      while (eventIndex < events.length && events[eventIndex].t <= t) {
+        const e = events[eventIndex++];
+        if (e.kind === "break") {
+          lastPass = e.t;
+          if (e.allRingsPassed) cleared = true;
+        }
+      }
+      const target = cleared || t - lastPass <= hold ? 1 : 0;
+      level += (target - level) * (target > level ? attackStep : releaseStep);
+      const profile = values(level);
+      for (let i = 0; i < curves.length; i++) curves[i][frame] = profile[i];
+    }
+    for (let i = 0; i < controls.length; i++) controls[i].setValueCurveAtTime(curves[i], 0, s2.duration);
+    return wall;
   }
   async function mixAudio(s2, asset2, events) {
     const Ctx = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
@@ -2370,20 +2835,7 @@ progress::-moz-progress-bar{background:#b497ff}
     master.gain.setValueAtTime(0.82, Math.max(0, s2.duration - 0.023));
     master.gain.linearRampToValueAtTime(0, s2.duration);
     const music = musicGraph(ctx2, s2, events, comp), audio = asset2.audio;
-    if (s2.music === "file" && audio) {
-      const { offset, length } = windowOf(audio, s2);
-      const fade = Math.min(0.014, length * 0.2), interval = s2.matchTrack ? Infinity : Math.max(0.045, length - fade);
-      for (let t = 0; t < s2.duration; t += interval) {
-        const src = ctx2.createBufferSource(), trim = ctx2.createGain(), span = Math.min(length, s2.duration - t);
-        src.buffer = audio;
-        src.connect(trim).connect(music);
-        trim.gain.setValueAtTime(0, t);
-        trim.gain.linearRampToValueAtTime(1, t + Math.min(fade, span / 2));
-        trim.gain.setValueAtTime(1, t + span - Math.min(fade, span / 2));
-        trim.gain.linearRampToValueAtTime(0, t + span);
-        src.start(t, offset, span);
-      }
-    }
+    if (s2.music === "file" && audio) scheduleTrack(ctx2, music, audio, s2);
     if (s2.music === "beat") {
       const period = 60 / s2.bpm;
       for (let i = 0; i * period < s2.duration; i++) {
@@ -2395,6 +2847,9 @@ progress::-moz-progress-bar{background:#b497ff}
         if (i % 2) oscillator(ctx2, music, t + 2e-3, 1360, 0.027, 0.09, "triangle", 268);
       }
     }
+    const effects2 = ctx2.createGain();
+    effects2.gain.value = s2.music === "none" ? 0.82 : 0.6;
+    effects2.connect(master);
     const midi = asset2.midi?.length ? asset2.midi.map((n) => n.note) : fallbackMelody;
     let idx = 0, lastAccent = -1, lastNote = -1;
     for (const event2 of events) {
@@ -2402,15 +2857,15 @@ progress::-moz-progress-bar{background:#b497ff}
       if (t >= s2.duration) continue;
       if (kind === "hit" && (s2.hits || s2.midi)) {
         const freq = s2.midi ? midiHz(midi[idx++ % midi.length]) : 330 + 52 * (i % 9);
-        oscillator(ctx2, comp, t, freq, 0.089 * strength + 0.018, s2.midi ? 0.29 : 0.095, s2.midi ? "triangle" : "sine");
+        oscillator(ctx2, effects2, t, freq, 0.089 * strength + 0.018, s2.midi ? 0.29 : 0.095, s2.midi ? "triangle" : "sine");
       }
       if (kind === "break" && s2.breaks && (t - lastAccent > 0.12 || p === 1) && strength > 0.45) {
-        oscillator(ctx2, comp, t, p === 1 ? 152 : 205, 0.2, 0.25, "sine", p === 1 ? 44 : 62);
-        oscillator(ctx2, comp, t + 0.016, 690 + i % 8 * 55, 0.061, 0.23, "triangle", 330);
+        oscillator(ctx2, effects2, t, p === 1 ? 152 : 205, 0.2, 0.25, "sine", p === 1 ? 44 : 62);
+        oscillator(ctx2, effects2, t + 0.016, 690 + i % 8 * 55, 0.061, 0.23, "triangle", 330);
         lastAccent = t;
       }
       if (kind === "note" && t - lastNote > 0.025 && (s2.music === "beat" || s2.midi) && s2.hits) {
-        oscillator(ctx2, comp, t, midiHz(48 + i % 31), 0.084, 0.22, "triangle");
+        oscillator(ctx2, effects2, t, midiHz(48 + i % 31), 0.084, 0.22, "triangle");
         lastNote = t;
       }
     }
@@ -2475,13 +2930,62 @@ progress::-moz-progress-bar{background:#b497ff}
   var check = (key, name) => ({ key, name, type: "checkbox" });
   var color = (key, name) => ({ key, name, type: "color" });
   var words = (key, name, limit = 110, type = "text") => ({ key, name, type, limit });
-  var fonts = ["Arial", "Georgia", "Verdana", "Impact", "Courier New", "Trebuchet MS", "Times New Roman", "Custom"];
+  var fonts = ["Inter", "Arial", "Georgia", "Verdana", "Impact", "Courier New", "Trebuchet MS", "Times New Roman", "Custom"];
+  var textFields = [
+    select("font", "Шрифт", fonts.map((f) => [f, f === "Custom" ? "Загруженный шрифт" : f])),
+    range("markSize", "Размер", 8, 160, 1, " px"),
+    range("opacity", "Прозрачность", 0, 100, 1, "%"),
+    color("markColor", "Цвет текста"),
+    check("bold", "Жирный"),
+    range("outline", "Толщина обводки", 0, 12, 0.5, " px"),
+    color("outlineColor", "Цвет обводки"),
+    range("shadow", "Тень", 0, 25, 1),
+    range("markGlow", "Свечение текста", 0, 35, 1),
+    range("spacing", "Межбуквенный интервал", -2, 15, 0.5, " px"),
+    range("markX", "Положение по X", 0, 100, 1, "%"),
+    range("markY", "Положение по Y", 0, 100, 1, "%"),
+    select("markAnim", "Появление", [["none", "Без анимации"], ["fade", "Плавное"], ["rise", "Подъём"], ["zoom", "Приближение"]]),
+    check("markItalic", "Курсив"),
+    select("markAlign", "Выравнивание", [["left", "Слева"], ["center", "По центру"], ["right", "Справа"]]),
+    select("markCase", "Регистр", [["natural", "Как введено"], ["upper", "ПРОПИСНЫЕ"], ["lower", "строчные"]]),
+    range("markWidth", "Ширина блока", 15, 100, 1, "%"),
+    range("markLineHeight", "Межстрочный интервал", 70, 220, 1, "%"),
+    range("markAngle", "Поворот", -180, 180, 1, "°"),
+    check("markGradient", "Градиент текста"),
+    color("markColor2", "Второй цвет"),
+    range("markGradientAngle", "Угол градиента", 0, 360, 1, "°"),
+    color("markShadowColor", "Цвет тени"),
+    range("markShadowX", "Смещение тени по X", -30, 30, 1, " px"),
+    range("markShadowY", "Смещение тени по Y", -30, 30, 1, " px"),
+    range("markBoxOpacity", "Прозрачность подложки", 0, 100, 1, "%"),
+    color("markBoxColor", "Цвет подложки"),
+    range("markPadding", "Отступы подложки", 0, 48, 1, " px"),
+    range("markRadius", "Скругление подложки", 0, 50, 1, " px"),
+    number("markStart", "Начало показа, с", 0, 3600, 0.1),
+    number("markEnd", "Конец показа, с (0 — до конца)", 0, 3600, 0.1),
+    number("markAnimTime", "Длительность появления, с", 0.05, 30, 0.05),
+    select("markExit", "Исчезновение", [["none", "Без анимации"], ["fade", "Плавное"], ["rise", "Подъём"], ["zoom", "Уменьшение"]]),
+    number("markExitTime", "Длительность исчезновения, с", 0.05, 30, 0.05)
+  ];
+  var textKeys = new Set(textFields.flatMap(({ key }) => [key, titleKey(key)]));
+  var scoreboardKeys = Object.keys(scoreboardDefaults);
+  var hudStyleFields = (prefix) => [
+    range(prefix + "Size", "Размер текста", 12, 115, 1, " px"),
+    color(prefix + "Color", "Цвет текста"),
+    range(prefix + "Opacity", "Непрозрачность текста", 0, 100, 1, "%"),
+    range(prefix + "X", "Положение по X", 0, 100, 1, "%"),
+    range(prefix + "Y", prefix === "counter" ? "Положение по Y (0 — авто)" : "Положение по Y", 0, 100, 1, "%"),
+    color(prefix + "BoxColor", "Цвет подложки"),
+    range(prefix + "Background", "Непрозрачность подложки", 0, 100, 1, "%")
+  ];
   var fields = [
     range("balls", "Количество шариков", 1, 40, 1),
     range("ballSize", "Размер шарика", 4, 32, 1, " px"),
     range("speed", "Скорость", 0.35, 2.5, 0.05, "×"),
     range("gravity", "Гравитация", 0, 1100, 5),
     range("bounce", "Упругость", 0.48, 1.1, 0.01),
+    range("passBoost", "Ускорение после прохода", 0, 100, 5, "%"),
+    range("streakBoost", "Дополнительный разгон за стрик", 0, 150, 5, "%"),
     range("rings", "Количество колец", 2, 42, 1),
     number("dense", "Количество колец", ringCountRange.min, ringCountRange.max, 1),
     number("corridor", "Колец подряд в одном проходе", 1, 3e4, 1),
@@ -2490,13 +2994,14 @@ progress::-moz-progress-bar{background:#b497ff}
     range("gap", "Размер прохода", 18, 135, 1, "°"),
     range("spin", "Скорость вращения", 0, 3, 0.05),
     select("direction", "Направление", [[1, "По часовой"], [-1, "Против часовой"]]),
-    number("seed", "Seed", 1, 2147483647, 1),
+    number("seed", "Номер вариации (seed)", 1, 2147483647, 1),
     words("names", "Имена через запятую", 250),
     select("palette", "Палитра", Object.keys(palettes).map((p) => [p, p])),
     select("material", "Материал", [["glass", "Стекло"], ["flat", "Плоский"], ["matte", "Матовый"], ["chrome", "Хром"]]),
     color("background", "Цвет фона"),
     range("particles", "Частицы", 0, 100, 1, "%"),
-    range("glow", "Свечение", 0, 100, 1, "%"),
+    range("glow", "Свечение шарика", 0, 100, 1, "%"),
+    range("ringGlow", "Неоновое свечение колец", 0, 100, 1, "%"),
     range("trail", "Шлейф", 0, 100, 1, "%"),
     range("blur", "Размытие движения", 0, 100, 1, "%"),
     check("rainbow", "Радужный цикл"),
@@ -2508,10 +3013,10 @@ progress::-moz-progress-bar{background:#b497ff}
     check("glitch", "Глитч"),
     check("lightning", "Молнии"),
     select("music", "Музыка", [["beat", "Синтетический бит"], ["file", "Свой трек"], ["none", "Без музыки"]]),
-    range("initialGain", "Начальная громкость", 0, 100, 1, "%"),
-    range("finalGain", "Конечная громкость", 0, 100, 1, "%"),
+    range("initialGain", "Громкость внутри (от открытой)", 30, 100, 1, "%"),
+    range("finalGain", "Громкость при проходе", 0, 100, 1, "%"),
     range("bass", "Подъём баса", 0, 15, 0.5, " dB"),
-    range("muffle", "Приглушение", 0, 100, 1, "%"),
+    range("muffle", "Звук за стенкой", 0, 100, 1, "%"),
     range("reveal", "Скорость раскрытия", 0, 100, 1, "%"),
     number("trim", "От начала трека, с", 0, 3600, 0.1),
     number("trimLength", "Длина фрагмента, с (0 — до конца)", 0, 3600, 0.1),
@@ -2521,26 +3026,30 @@ progress::-moz-progress-bar{background:#b497ff}
     check("beatSync", "Синхронизация с битами"),
     number("bpm", "Темп встроенного бита, BPM", 55, 230, 1),
     number("drop", "Момент дропа, с (0 — авто)", 0, 60, 0.1),
-    words("title", "Заголовок внутри видео", 105),
-    check("counter", "Счётчик и результат"),
+    words("title", "Заголовок внутри видео", 400, "textarea"),
+    check("counter", "Показывать счётчик"),
+    select("counterTarget", "Какие кольца считать", [["all", "Все кольца сцены"], ["goal", "Только заданную цель"]]),
+    select("counterFormat", "Формат числа", [["remaining", "Осталось"], ["passed", "Пройдено"], ["fraction", "Пройдено / всего"], ["percent", "Процент"]]),
+    words("counterLabel", "Подпись счётчика", 70),
+    check("counterBar", "Полоса прогресса"),
+    check("counterHideOnResult", "Скрывать счётчик при показе результата"),
+    ...hudStyleFields("counter"),
+    check("result", "Показывать результат"),
+    select("resultWhen", "Когда показать", [["end", "Перед концом видео"], ["success", "После достижения цели"]]),
+    number("resultSeconds", "Показывать за сколько секунд до конца", 0.1, 60, 0.1),
+    words("resultTitle", "Заголовок результата", 70),
+    words("resultText", "Текст результата", 260, "textarea"),
+    ...hudStyleFields("result"),
     check("watermark", "Добавить водяной знак"),
     words("markText", "Текст водяного знака", 400, "textarea"),
-    select("font", "Шрифт", fonts.map((f) => [f, f === "Custom" ? "Загруженный шрифт" : f])),
-    range("markSize", "Размер", 12, 100, 1, " px"),
-    range("opacity", "Прозрачность", 0, 100, 1, "%"),
-    color("markColor", "Цвет текста"),
-    check("bold", "Жирный"),
-    range("outline", "Толщина обводки", 0, 12, 0.5, " px"),
-    color("outlineColor", "Цвет обводки"),
-    range("shadow", "Тень", 0, 25, 1),
-    range("markGlow", "Свечение текста", 0, 35, 1),
-    range("spacing", "Межбуквенный интервал", -2, 15, 0.5, " px"),
-    range("markX", "Положение по X", 0, 100, 1, "%"),
-    range("markY", "Положение по Y", 0, 100, 1, "%"),
-    select("markAnim", "Появление", [["none", "Без анимации"], ["fade", "Плавное"], ["rise", "Подъём"]]),
-    check("finale", "Выровнять кольца и раскрыть трек к финалу"),
+    ...textFields,
+    ...textFields.map((f) => ({ ...f, key: titleKey(f.key) })),
+    range("finaleSpin", "Вращение в финале", 0, 100, 1, "%"),
+    check("finishAll", "Пройти все кольца к концу"),
+    check("finale", "Выровнять отверстия к финалу"),
     number("duration", "Длительность, с", 2, 60, 1),
     check("matchTrack", "Длина видео под трек"),
+    check("freshSeed", "Новая вариация при каждом экспорте"),
     select("resolution", "Разрешение", [[360, "360 × 640"], [540, "540 × 960"], [720, "720 × 1280"], [1080, "1080 × 1920"]]),
     select("fps", "Частота кадров", [[24, "24 FPS"], [30, "30 FPS"], [60, "60 FPS"]]),
     range("bitrate", "Битрейт видео", 0.5, 24, 0.5, " Мбит/с"),
@@ -2563,8 +3072,12 @@ progress::-moz-progress-bar{background:#b497ff}
   }
   function clean(input) {
     const s2 = sceneSettings(byId[input?.mode]?.id || "escape");
-    for (const f of fields) if (input && Object.hasOwn(input, f.key)) s2[f.key] = constrain(f, input[f.key]);
+    for (const f of fields) if (input && Object.hasOwn(input, f.key)) {
+      const value = f.key === "initialGain" && input.initialGain === 12 ? defaults.initialGain : input[f.key];
+      s2[f.key] = constrain(f, value);
+    }
     s2.passable = Math.min(s2.passable, ringCount(s2));
+    if (input?.counter === false && !Object.hasOwn(input, "result")) s2.result = false;
     return s2;
   }
   var s = clean(loadLocal("settings", {}));
@@ -2584,10 +3097,11 @@ progress::-moz-progress-bar{background:#b497ff}
   var playbackRequest = 0;
   var revision = 0;
   var prepared = null;
-  var markSequence = 0;
+  var textSequence = { title: 0, mark: 0 };
   var job = null;
   var history = [];
   var variations = 1;
+  var usedSeeds = /* @__PURE__ */ new Set();
   var presets = loadLocal("presets", []);
   if (!Array.isArray(presets)) presets = [];
   var canvas = $("preview");
@@ -2618,29 +3132,35 @@ progress::-moz-progress-bar{background:#b497ff}
     $("seek").max = videoDuration;
     $("export-spec").textContent = s.resolution + " × " + Math.round(s.resolution * 16 / 9) + " · " + s.fps + " FPS · " + durationLabel(videoDuration) + " · H.264 + AAC";
     syncDurationControl();
+    const finish = $("setting-finishAll");
+    if (finish) finish.disabled = !s.finale;
     const goal = $("setting-passable");
     if (goal) {
       goal.max = ringCount(s);
       goal.value = s.passable;
     }
+    syncScoreboardControls();
+    const seed = $("setting-seed");
+    if (seed) seed.value = s.seed;
     document.querySelectorAll(".card[data-mode]").forEach((el) => el.setAttribute("aria-pressed", String(el.dataset.mode === s.mode)));
-    canvas.classList.toggle("movable", Boolean(s.watermark && s.markText.trim()));
+    canvas.classList.toggle("movable", Boolean(s.title.trim() || s.watermark && s.markText.trim()));
   }
-  function updateMark() {
-    const request = ++markSequence;
-    makeMarkBitmap(s, asset.fontFamily).then((mark) => {
-      if (request !== markSequence) {
-        mark?.image.close();
-        return;
-      }
-      const old = asset.markBitmap;
-      asset.markBitmap = mark;
-      old?.image.close();
-      paintFrame();
-    }).catch(() => {
-      asset.markBitmap?.image.close();
-      asset.markBitmap = null;
-    });
+  function updateTextBitmaps(layers = ["title", "mark"]) {
+    for (const layer of layers) {
+      const request = ++textSequence[layer], key = layer + "Bitmap";
+      asset[key]?.image.close();
+      asset[key] = null;
+      makeTextBitmap(s, asset, layer).then((bitmap) => {
+        if (request !== textSequence[layer]) {
+          bitmap?.image.close();
+          return;
+        }
+        asset[key] = bitmap;
+        paintFrame();
+      }).catch(() => {
+        if (request === textSequence[layer]) paintFrame();
+      });
+    }
   }
   function paintFrame() {
     if (!world) return;
@@ -4659,6 +5179,149 @@ If you want to offset all timestamps of a track such that the first one is zero,
     Cosmos: [239, 288, 338, "#0b1023"],
     Mono: [224, 224, 224, "#14151b"]
   };
+  var textStyleDefaults = {
+    font: "Arial",
+    markSize: 35,
+    markColor: "#ffffff",
+    opacity: 85,
+    bold: true,
+    markItalic: false,
+    markAlign: "center",
+    markCase: "natural",
+    markWidth: 92,
+    markLineHeight: 123,
+    outline: 0,
+    outlineColor: "#0b0914",
+    shadow: 4,
+    markShadowColor: "#03020b",
+    markShadowX: 0,
+    markShadowY: 2,
+    markGlow: 0,
+    spacing: 0,
+    markX: 50,
+    markY: 81,
+    markAngle: 0,
+    markAnim: "fade",
+    markAnimTime: 0.72,
+    markStart: 0,
+    markEnd: 0,
+    markExit: "none",
+    markExitTime: 0.45,
+    markGradient: false,
+    markColor2: "#c687ff",
+    markGradientAngle: 90,
+    markBoxOpacity: 0,
+    markBoxColor: "#10101a",
+    markPadding: 10,
+    markRadius: 8
+  };
+  var titleKey = (key) => "titleStyle" + key[0].toUpperCase() + key.slice(1);
+  var titleStyleDefaults = Object.fromEntries(Object.entries({
+    ...textStyleDefaults,
+    font: "Inter",
+    markSize: 38,
+    markColor: "#f6efff",
+    opacity: 100,
+    markY: 11.7,
+    markAnim: "none",
+    shadow: 16,
+    markShadowY: 0,
+    markWidth: 89
+  }).map(([key, value]) => [titleKey(key), value]));
+  var scoreboardDefaults = {
+    counter: true,
+    counterTarget: "all",
+    counterFormat: "remaining",
+    counterLabel: "",
+    counterSize: 42,
+    counterColor: "#f9f2ff",
+    counterOpacity: 85,
+    counterX: 50,
+    counterY: 0,
+    counterBar: false,
+    counterHideOnResult: false,
+    counterBackground: 0,
+    counterBoxColor: "#151020",
+    result: true,
+    resultWhen: "end",
+    resultSeconds: 2.5,
+    resultTitle: "РЕЗУЛЬТАТ",
+    resultText: "",
+    resultSize: 30,
+    resultColor: "#fff7ff",
+    resultOpacity: 100,
+    resultX: 50,
+    resultY: 90,
+    resultBackground: 65,
+    resultBoxColor: "#151020"
+  };
+  var defaults = {
+    mode: "escape",
+    seed: 1958,
+    freshSeed: true,
+    duration: 15,
+    finale: true,
+    finaleSpin: 100,
+    finishAll: true,
+    matchTrack: false,
+    resolution: 1080,
+    fps: 60,
+    bitrate: 10,
+    quality: "balanced",
+    exportEngine: "auto",
+    balls: 1,
+    ballSize: 10,
+    speed: 1,
+    passBoost: 50,
+    streakBoost: 90,
+    gravity: 385,
+    bounce: 0.98,
+    rings: 14,
+    dense: 3e3,
+    corridor: 40,
+    passable: 0,
+    thickness: 2.3,
+    gap: 69,
+    spin: 1,
+    direction: 1,
+    palette: "Ultraviolet",
+    material: "glass",
+    background: "#0b0914",
+    particles: 65,
+    glow: 62,
+    ringGlow: 82,
+    trail: 62,
+    blur: 22,
+    rainbow: false,
+    rgb: false,
+    shock: true,
+    flash: false,
+    shake: false,
+    glitch: false,
+    lightning: false,
+    stars: true,
+    ...scoreboardDefaults,
+    title: "",
+    names: "",
+    music: "beat",
+    initialGain: 42,
+    finalGain: 82,
+    bass: 5,
+    muffle: 87,
+    reveal: 45,
+    trim: 0,
+    trimLength: 0,
+    hits: true,
+    breaks: true,
+    midi: false,
+    beatSync: true,
+    bpm: 126,
+    drop: 0,
+    watermark: false,
+    markText: "",
+    ...textStyleDefaults,
+    ...titleStyleDefaults
+  };
   function hue(s, i, t = 0) {
     const p = palettes[s.palette] || palettes.Ultraviolet;
     const cycle = s.rainbow ? i * 16 + t * 54 : p[0] + (p[1] + 360 - p[0]) % 360 * 0.5 * (1 - Math.cos(i * 0.2)) + t * 6;
@@ -4675,8 +5338,9 @@ If you want to offset all timestamps of a track such that the first one is zero,
   var line = (x, y, x2, y2, w = 7) => ({ shape: "line", x, y, x2, y2, w });
   var modeCycle = { press: 2.35, stamp: 1, roller: 1.4, jaw: 1.2, piston: 1.7, gyratory: 2.8, twin: 1.85, compactor: 4.2, lever: 2.5, blade: 1.9 };
   function machinery(w) {
-    const { s, t } = w, m = s.mode;
+    const { s } = w, m = s.mode;
     const period = m === "stamp" && s.beatSync ? 60 / s.bpm : modeCycle[m];
+    const t = w.t + w.motionPhase * period;
     const p = t / period % 1, close = Math.pow(Math.sin(Math.PI * p), 5);
     switch (m) {
       case "press":
@@ -4836,6 +5500,7 @@ If you want to offset all timestamps of a track such that the first one is zero,
   var denseMode = (s) => s.mode === "mass" || s.mode === "vortex";
   var closedMode = (s) => s.mode === "bounce" || s.mode === "shrink";
   var arenaMode = (s) => closedMode(s) || s.mode === "elimination";
+  var streakWindow = 0.46;
   function denseRadius(w, index, scroll = w.ringScroll) {
     const n = index - scroll;
     return 98 + w.ringSpacing * n + 0.036 * Math.max(0, n) ** 2;
@@ -4858,7 +5523,7 @@ If you want to offset all timestamps of a track such that the first one is zero,
     if (!s.finale || !passableModes.has(s.mode)) return null;
     const length = Math.min(20, Math.max(s.duration * 0.55, s.duration - 5));
     const start = s.duration - length;
-    return { start, aligned: start + length * 0.25, full: s.duration - length * 0.2 };
+    return { start, aligned: start + length * 0.25 };
   }
   function easedFraction(t, start, end) {
     const p = clamp((t - start) / (end - start), 0, 1);
@@ -4866,12 +5531,20 @@ If you want to offset all timestamps of a track such that the first one is zero,
   }
   function createWorld(s, data = null, visual = true) {
     const random = rng(s.seed), effects2 = rng(s.seed ^ 5861319), mode = s.mode;
+    const varied = s.seed !== (byId[mode]?.options.seed ?? defaults.seed);
+    const layout = rng(s.seed ^ 1130887713);
+    const orientation = varied ? layout() * TAU : 0;
+    const launchTurn = varied ? (layout() - 0.5) * TAU : 0;
+    const motionPhase = varied ? layout() : 0;
+    const corridorTurn = 2.65 + (varied ? (motionPhase - 0.5) * 0.22 : 0);
     const w = {
       s,
       data,
       visual,
       random,
       effects: effects2,
+      orientation,
+      motionPhase,
       tick: 0,
       t: 0,
       bodies: [],
@@ -4897,9 +5570,11 @@ If you want to offset all timestamps of a track such that the first one is zero,
       w.ringSpacing = step;
       w.ending = endingTimes(s);
       if (w.ending) {
-        const clearance2 = Math.asin(Math.min(0.99, (s.ballSize + s.thickness / 2 + 1) / radius));
+        const throat = dense && s.finishAll ? radius - s.thickness - 3 : radius;
+        const clearance2 = Math.asin(Math.min(0.99, (s.ballSize + s.thickness / 2 + 1) / throat));
         w.ending.half = Math.max(s.gap * Math.PI / 360, clearance2 + 0.025);
         w.ending.spread = Math.min(0.068, (w.ending.half - clearance2) * 0.75);
+        w.ending.turn = Math.min(0.21, (w.ending.half - clearance2 - w.ending.spread) * 0.65) * (s.finaleSpin ?? 100) / 100 * s.direction;
       }
       if (dense || !closedMode(s) && outer + 2 * s.ballSize + s.thickness / 2 > W / 2 - 21) {
         if (!dense && mode !== "escapeRace") w.camera = { x: X, y: Y, zoom: Math.min(1, 250 / outer) };
@@ -4914,7 +5589,7 @@ If you want to offset all timestamps of a track such that the first one is zero,
       }
       w.rings = Array.from({ length: count }, (_, i) => {
         const r2 = radius + i * step, isMaze = mode === "maze";
-        const phase = isMaze ? (i % 2 ? 1 : -1) * 0.7 + i % 3 * 1.35 : dense ? 1.5 + Math.floor(i / w.corridor) * 2.65 + Math.sin(i * 0.075) * 0.085 + Math.sin(i * 2.399 + s.seed) * 0.036 : i === 0 ? -0.4 : random() * TAU;
+        const phase = orientation + (isMaze ? (i % 2 ? 1 : -1) * 0.7 + i % 3 * 1.35 : dense ? 1.5 + Math.floor(i / w.corridor) * corridorTurn + Math.sin(i * 0.075 + orientation) * 0.085 + Math.sin(i * 2.399 + s.seed) * 0.036 : i === 0 ? -0.4 : random() * TAU);
         const aperture = s.gap * Math.PI / 360;
         const gap = aperture * (dense ? 1 + Math.sin(i * 0.137) * 0.12 : isMaze ? i % 3 === 0 ? 0.92 : 1.08 : 1);
         const minimum = s.passable > 0 && passableModes.has(mode) ? Math.asin(Math.min(0.99, (s.ballSize + s.thickness / 2 + 1) / r2)) : 0;
@@ -4931,7 +5606,7 @@ If you want to offset all timestamps of a track such that the first one is zero,
       w.goal = mode === "elimination" ? w.total : goal;
       w.dense = dense;
       for (let i = 0; i < s.balls; i++) {
-        const start = 0.6 + i * 2.399 + random() * 0.1;
+        const start = 0.6 + launchTurn + i * 2.399 + random() * 0.1;
         const r2 = Math.min(s.ballSize, i === 0 ? 30 : Math.max(9, radius * 0.13));
         const b = addBody(w, X + Math.cos(start) * Math.min(radius * 0.35, i * 16), Y + Math.sin(start) * Math.min(radius * 0.35, i * 16), r2, i);
         b.vx = Math.cos(start) * 440 * s.speed;
@@ -4939,6 +5614,7 @@ If you want to offset all timestamps of a track such that the first one is zero,
         b.next = 0;
         b.entered = /* @__PURE__ */ new Set();
         b.gates = /* @__PURE__ */ new Set();
+        b.streak = 0;
       }
     } else if (industrialModes.has(mode)) {
       createMechanism(w);
@@ -4952,12 +5628,13 @@ If you want to offset all timestamps of a track such that the first one is zero,
     w.bodies.push(b);
     return b;
   }
-  function event(w, kind, x, y, progress2 = 0, strength = 1, i = 0, actor) {
+  function event(w, kind, x, y, progress2 = 0, strength = 1, i = 0, actor, allRingsPassed = false) {
     if (kind === "hit") {
       if (w.t - w.lastSound < 0.055) return;
       w.lastSound = w.t;
     }
     const e = { t: w.t, kind, x, y, p: progress2, strength: clamp(strength, 0, 1), i, actor };
+    if (allRingsPassed) e.allRingsPassed = true;
     w.events.push(e);
     if (w.visual && kind !== "note" && kind !== "gap") {
       if (w.flashes.length > 36) w.flashes.shift();
@@ -4990,11 +5667,15 @@ If you want to offset all timestamps of a track such that the first one is zero,
     ending.angle = Math.atan2(dy + b.vy * time + 0.5 * w.s.gravity * time * time, dx + b.vx * time);
     ending.clock = spinTime(w, ending.start);
   }
+  function finaleDirection(ending, time) {
+    const elapsed = Math.max(0, time - ending.aligned);
+    return ending.angle + ending.turn * easedFraction(elapsed, 0, 1.3) * Math.sin(elapsed * 1.45);
+  }
   function rotateGap(w, r2, time = w.t) {
     const ending = w.ending;
     if (!ending || ending.angle === void 0 || time <= ending.start) return r2.a + r2.omega * spinTime(w, time);
     const target = ending.angle + r2.endOffset;
-    if (time >= ending.aligned) return target;
+    if (time >= ending.aligned) return finaleDirection(ending, time) + r2.endOffset;
     const delta = spinTime(w, time) - ending.clock;
     const atStart = r2.a + r2.omega * ending.clock;
     const blend = easedFraction(time, ending.start, ending.aligned);
@@ -5007,14 +5688,23 @@ If you want to offset all timestamps of a track such that the first one is zero,
     return r2.half + (ending.half - r2.half) * easedFraction(time, ending.start, ending.aligned);
   }
   var goalProgress = (w, count) => count <= w.goal ? count / w.goal : 0;
+  function recordRingPass(w, r2, b, count, strength) {
+    b.streak = w.t - (b.lastPass ?? -Infinity) <= streakWindow ? b.streak + 1 : 1;
+    b.lastPass = w.t;
+    event(w, "break", b.x, b.y, goalProgress(w, count), strength, r2.i, b.i, count === w.total);
+  }
   function breakRing(w, r2, b) {
     if (r2.dead) return;
     r2.dead = true;
     w.count++;
     while (w.rings[w.next]?.dead) w.next++;
     const major = !w.dense || (w.count - 1) % Math.max(1, Math.floor(w.goal / 55)) === 0 || w.count === w.goal;
-    event(w, "break", b.x, b.y, goalProgress(w, w.count), major ? 1 : 0.28, r2.i);
+    recordRingPass(w, r2, b, w.count, major ? 1 : 0.28);
     if (!major) return;
+    if (w.finish?.rushing) {
+      if (w.finish.lastBurst === w.tick) return;
+      w.finish.lastBurst = w.tick;
+    }
     burst(w, b.x, b.y, r2.i, w.s.mode === "shatter" ? 62 : 26, 1.1);
     if (w.s.mode === "shatter") for (let j = 0; j < 9; j++) {
       const a = j * TAU / 9 + w.t;
@@ -5035,6 +5725,18 @@ If you want to offset all timestamps of a track such that the first one is zero,
       b.vx = target * 0.7;
       b.vy = -target * 0.65;
     }
+  }
+  function setRingSpeed(w, b) {
+    const age = w.t - (b.lastPass ?? -Infinity);
+    if (age > streakWindow) b.streak = 0;
+    const pass = (w.s.passBoost ?? defaults.passBoost) / 100 * (1 - easedFraction(age, 0, 0.36));
+    const combo = (w.s.streakBoost ?? defaults.streakBoost) / 100 * (1 - Math.exp(-Math.max(0, b.streak - 1) / 14)) * (1 - easedFraction(age, 0.14, streakWindow));
+    const multiplier = 1 + pass + combo;
+    const change = multiplier / (b.passSpeedMultiplier ?? 1);
+    b.vx *= change;
+    b.vy *= change;
+    b.passSpeedMultiplier = multiplier;
+    recoverSpeed(b, 450 * w.s.speed * multiplier);
   }
   function frameRings(w, dt) {
     const ball = w.bodies[0], camera = w.camera;
@@ -5075,7 +5777,10 @@ If you want to offset all timestamps of a track such that the first one is zero,
         hit = true;
       }
     }
-    if (hit) event(w, "hit", b.x, b.y, 0, 0.5, b.i);
+    if (hit) {
+      if (b.streak !== void 0) b.streak = 0;
+      event(w, "hit", b.x, b.y, 0, 0.5, b.i);
+    }
   }
   function arcContact(w, b, r2, before, after, wall) {
     const dx = b.x - X, dy = b.y - Y;
@@ -5109,6 +5814,7 @@ If you want to offset all timestamps of a track such that the first one is zero,
     b.y += ny * (penetration + 2e-3);
     const relative = (b.vx - sx) * nx + (b.vy - sy) * ny;
     if (relative >= -1) return;
+    b.streak = 0;
     const incomingSpeed = Math.hypot(b.vx, b.vy);
     const impulse = (1 + w.s.bounce) * relative;
     b.vx -= impulse * nx;
@@ -5147,6 +5853,13 @@ If you want to offset all timestamps of a track such that the first one is zero,
       return left;
     };
     return [find(near, false), find(far, true) - 1];
+  }
+  function passRaceRing(w, r2, b) {
+    b.next++;
+    recordRingPass(w, r2, b, b.next, 1);
+    if (b.next === w.goal && w.winner < 0) w.winner = b.i;
+    w.count = Math.max(w.count, b.next);
+    burst(w, b.x, b.y, b.i * 7, 18, 1, b.i);
   }
   function processGaps(w, b, first, last2, before, after, wall, time) {
     const { mode } = w.s, race = mode === "escapeRace", bound = b.r + wall;
@@ -5191,18 +5904,75 @@ If you want to offset all timestamps of a track such that the first one is zero,
         }
         return;
       }
-      if (race) {
-        b.next++;
-        event(w, "break", b.x, b.y, goalProgress(w, b.next), 1, i, b.i);
-        if (b.next === w.goal && w.winner < 0) w.winner = b.i;
-        w.count = Math.max(w.count, b.next);
-        burst(w, b.x, b.y, b.i * 7, 18, 1, b.i);
-      } else breakRing(w, r2, b);
+      if (race) passRaceRing(w, r2, b);
+      else breakRing(w, r2, b);
     }
+  }
+  function startFinish(w, race, wall) {
+    if (!w.s.finishAll || !w.ending || w.ending.angle === void 0) return null;
+    const start = Math.max(w.ending.aligned, w.s.duration - Math.min(6, w.s.duration * 0.52));
+    if (w.t < start) return null;
+    const leader = w.bodies.reduce((best, b) => b.on && (!best || race && b.next > best.next) ? b : best, null);
+    const first = w.rings[race ? leader?.next : w.next];
+    if (!leader || !first) return null;
+    const end = w.s.duration - Math.min(0.5, w.s.duration * 0.12);
+    const lead = Math.min(0.44, (end - start) * 0.26);
+    const bound = leader.r + wall;
+    const entryRadius = Math.min(w.dense ? 110 : Infinity, first.r - bound - 2);
+    const exitRadius = w.dense ? entryRadius + 65 : w.rings.at(-1).r + bound + 3;
+    return w.finish = {
+      leader,
+      x: leader.x,
+      y: leader.y,
+      clock: w.t,
+      entryRadius,
+      exitRadius,
+      approachEnd: start + lead,
+      end,
+      scroll: w.ringScroll
+    };
+  }
+  function stepFinish(w, dt, race, wall) {
+    const f = w.finish || startFinish(w, race, wall);
+    if (!f || f.done) return null;
+    const b = f.leader, direction = finaleDirection(w.ending, w.t);
+    const prevX = b.x, prevY = b.y;
+    if (w.t < f.approachEnd) {
+      const blend = easedFraction(w.t, f.clock, Math.max(f.clock + STEP, f.approachEnd));
+      b.x = f.x + (X + Math.cos(direction) * f.entryRadius - f.x) * blend;
+      b.y = f.y + (Y + Math.sin(direction) * f.entryRadius - f.y) * blend;
+    } else {
+      f.rushing = true;
+      const t = clamp((w.t - f.approachEnd) / (f.end - f.approachEnd), 0, 1);
+      const progress2 = t * (0.16 + 0.84 * t);
+      const radius = f.entryRadius + (f.exitRadius - f.entryRadius) * progress2;
+      b.x = X + Math.cos(direction) * radius;
+      b.y = Y + Math.sin(direction) * radius;
+      if (w.dense) {
+        w.ringScroll = f.scroll + (w.total - f.scroll) * progress2;
+        w.previousScroll = w.ringScroll;
+      }
+      const clearedRadius = radius + (w.dense ? b.r : -b.r) - wall;
+      let ring;
+      while ((ring = w.rings[race ? b.next : w.next]) && ring.r <= clearedRadius) {
+        b.gates.delete(ring.i);
+        b.entered.delete(ring.i);
+        if (race) passRaceRing(w, ring, b);
+        else breakRing(w, ring, b);
+      }
+      if (t === 1) {
+        f.done = true;
+        f.rushing = false;
+      }
+    }
+    b.vx = (b.x - prevX) / dt;
+    b.vy = (b.y - prevY) / dt;
+    return b;
   }
   function stepRings(w, dt) {
     prepareEnding(w);
     const { s } = w, race = s.mode === "escapeRace", wall = s.thickness / 2;
+    const runner = stepFinish(w, dt, race, wall);
     if (s.mode === "shrink") {
       const r2 = w.rings[0], old = r2.r;
       w.minRadius = Math.max(48, Math.max(...w.bodies.map((b) => b.r)) * 2.5 + wall);
@@ -5210,14 +5980,15 @@ If you want to offset all timestamps of a track such that the first one is zero,
       r2.radialSpeed = (r2.r - old) / dt;
     }
     let scrollSpeed = 0;
-    if (w.dense) {
-      const lag = w.next - w.ringScroll;
+    if (w.dense && !runner) {
+      const lag = Math.max(0, w.next - w.ringScroll);
       const spacing = w.ringSpacing + 0.072 * lag;
       scrollSpeed = Math.min(lag * 32, Math.max(800, 900 * s.speed) / spacing);
     }
-    for (const b of w.bodies) if (b.on) recoverSpeed(b, 450 * s.speed);
-    const fastest = Math.max(0, ...w.bodies.filter((b) => b.on).map((b) => Math.hypot(b.vx, b.vy)));
-    const reach = Math.max(98, ...w.bodies.filter((b) => b.on).map((b) => Math.hypot(b.x - X, b.y - Y) + b.r));
+    const free2 = w.bodies.filter((b) => b.on && b !== runner);
+    for (const b of free2) setRingSpeed(w, b);
+    const fastest = Math.max(0, ...free2.map((b) => Math.hypot(b.vx, b.vy)));
+    const reach = Math.max(98, ...free2.map((b) => Math.hypot(b.x - X, b.y - Y) + b.r));
     const startRadius = w.dense ? denseRadius(w, w.next) : 0;
     const endRadius = w.dense ? denseRadius(w, w.next, Math.min(w.next, w.ringScroll + scrollSpeed * dt)) : 0;
     const surface = (startRadius - endRadius) / dt + reach * Math.abs(s.spin) * 1.8;
@@ -5225,11 +5996,11 @@ If you want to offset all timestamps of a track such that the first one is zero,
     const h = dt / sub;
     w.contactStep = h;
     for (let k = 0; k < sub; k++) {
-      if (w.dense) {
+      if (w.dense && !runner) {
         w.previousScroll = w.ringScroll;
-        w.ringScroll = Math.min(w.next, w.ringScroll + scrollSpeed * h);
+        w.ringScroll = Math.max(w.ringScroll, Math.min(w.next, w.ringScroll + scrollSpeed * h));
       }
-      for (const b of w.bodies) {
+      for (const b of free2) {
         if (!b.on) continue;
         const oldD = Math.hypot(b.x - X, b.y - Y), time = w.t - dt + h * (k + 1);
         b.vy += s.gravity * h;
@@ -5261,7 +6032,7 @@ If you want to offset all timestamps of a track such that the first one is zero,
         else if (b.on) moveBox(w, b);
       }
     }
-    if (!race) for (let i = 0; i < w.bodies.length; i++) for (let j = i + 1; j < w.bodies.length; j++) ballsContact(w, w.bodies[i], w.bodies[j]);
+    if (!race) for (let i = 0; i < free2.length; i++) for (let j = i + 1; j < free2.length; j++) ballsContact(w, free2[i], free2[j]);
     if (w.visual && w.dense && w.impacts.length && w.t - w.impacts[0].t > 0.36) w.impacts.shift();
     if (w.camera && w.visual) frameRings(w, dt);
   }
@@ -5515,7 +6286,8 @@ If you want to offset all timestamps of a track such that the first one is zero,
     if (s.mode === "poly") {
       for (let i = 0; i < s.balls; i++) {
         const step = period * 6 / (i + 3);
-        if (Math.floor(t / step) > Math.floor((t - STEP) / step)) event(w, "note", X, Y, 0, 0.7, i);
+        const phase = w.orientation / TAU;
+        if (Math.floor(t / step + phase) > Math.floor((t - STEP) / step + phase)) event(w, "note", X, Y, 0, 0.7, i);
       }
     } else if (s.mode === "spiro") {
       if (Math.floor(t / (period / 2)) > Math.floor((t - STEP) / (period / 2))) event(w, "note", X, Y, 0, 0.45, Math.floor(t / (period / 2)) % 8);
@@ -5572,6 +6344,46 @@ If you want to offset all timestamps of a track such that the first one is zero,
     const world = createWorld(s, data, false);
     advance(world, s.duration);
     return world.events;
+  }
+
+  // js/scoreboard.js
+  var numberFormat = new Intl.NumberFormat("ru-RU");
+  var formatNumber = (n) => numberFormat.format(n);
+  function ringProgress(w, actor) {
+    const total = w.s.counterTarget === "goal" ? w.goal : w.total;
+    const passed = Math.max(0, Math.min(total, actor?.next ?? w.count));
+    const fraction = total > 0 ? passed / total : 0;
+    return { total, passed, remaining: total - passed, fraction, percent: Math.floor(fraction * 100) };
+  }
+  function ringCounterText(format, p) {
+    if (format === "passed") return formatNumber(p.passed);
+    if (format === "fraction") return formatNumber(p.passed) + " / " + formatNumber(p.total);
+    if (format === "percent") return p.percent + "%";
+    return formatNumber(p.remaining);
+  }
+  function resultContent(w) {
+    const { s, t } = w;
+    if (!s.result) return null;
+    const winner = w.winner >= 0 ? s.names.split(",")[w.winner]?.trim() || "Шар " + (w.winner + 1) : "";
+    if (!passableModes.has(s.mode)) {
+      if (!winner) return null;
+      const text2 = s.resultText || "{winner} победил";
+      return { title: s.resultTitle, lines: text2.replaceAll("{winner}", () => winner).split("\\n") };
+    }
+    const p = ringProgress(w);
+    const reached = p.total > 0 && p.remaining === 0;
+    const endWindow = t >= Math.max(0, s.duration - s.resultSeconds);
+    if (s.resultWhen === "success" ? !reached : !endWindow) return null;
+    const values = {
+      passed: formatNumber(p.passed),
+      total: formatNumber(p.total),
+      remaining: formatNumber(p.remaining),
+      percent: String(p.percent),
+      winner
+    };
+    const summary = "Пройдено {passed} из {total}";
+    const text = s.resultText || (winner ? "{winner} победил\\n" + summary : summary);
+    return { title: s.resultTitle, lines: text.replace(/\\{(passed|total|remaining|percent|winner)\\}/g, (_, key) => values[key]).split("\\n") };
   }
 
   // js/render.js
@@ -5643,6 +6455,24 @@ If you want to offset all timestamps of a track such that the first one is zero,
     }
     return spherical;
   }
+  function drawBallSpin(g, w, b, x, y, r2) {
+    if (!w.ending || w.t <= w.ending.aligned || !w.s.finaleSpin) return;
+    const elapsed = w.t - w.ending.aligned;
+    const angle = b.i + elapsed * (2.7 + w.s.speed) * w.s.finaleSpin / 100 * w.s.direction;
+    g.save();
+    g.translate(x, y);
+    g.rotate(angle);
+    g.globalAlpha = 0.78 * clamp(elapsed * 3, 0, 1);
+    g.strokeStyle = "#4a308a";
+    g.lineWidth = Math.max(0.6, r2 * 0.16);
+    g.lineCap = "round";
+    arc(g, 0, 0, r2 * 0.55, 0.25, Math.PI * 1.13);
+    g.stroke();
+    g.fillStyle = "#a479ff";
+    point(g, r2 * 0.48, -r2 * 0.22, r2 * 0.17);
+    g.fill();
+    g.restore();
+  }
   function balls(g, w, beat, assets, actor) {
     const { s, t } = w;
     for (const b of actor ? [actor] : w.bodies) {
@@ -5696,6 +6526,7 @@ If you want to offset all timestamps of a track such that the first one is zero,
         g.lineWidth = 2;
         g.stroke();
       }
+      drawBallSpin(g, w, b, b.x, b.y, r2);
       const name = (s.names || "").split(",")[b.i]?.trim();
       if (name && !actor) {
         g.font = "600 15px Inter, system-ui";
@@ -5706,9 +6537,28 @@ If you want to offset all timestamps of a track such that the first one is zero,
       }
     }
   }
+  function paintNeonArc(g, color, width, strength, dense, active, baseLight) {
+    if (strength > 0) {
+      const reach = (dense ? 12 : 25) * Math.sqrt(strength);
+      const spill = dense ? active ? 0.75 : 0.43 : 1;
+      g.lineWidth = width + reach;
+      g.strokeStyle = ink(color, 48, strength * spill * 0.21);
+      g.stroke();
+      g.lineWidth = width + reach * 0.59;
+      g.strokeStyle = ink(color, 56, strength * spill * 0.32);
+      g.stroke();
+      g.lineWidth = width + reach * 0.26;
+      g.strokeStyle = ink(color, 64, strength * spill * 0.53);
+      g.stroke();
+    }
+    g.lineWidth = width;
+    g.strokeStyle = ink(color, Math.min(97, baseLight + strength * (dense ? 5 : 18)), 0.96);
+    g.stroke();
+  }
   function drawRingStack(g, w, view2, actor) {
     const { s, t } = w, { x, y, width, height } = view2;
-    const pad = s.thickness / 2 + (s.glow ? 10 : 2);
+    const neon = s.ringGlow / 100;
+    const pad = s.thickness / 2 + (neon ? 15 : 2);
     const dx = x - X, dy = y - Y, halfW = width / 2 + pad, halfH = height / 2 + pad;
     const near = Math.hypot(Math.max(0, Math.abs(dx) - halfW), Math.max(0, Math.abs(dy) - halfH));
     const far = Math.hypot(Math.abs(dx) + halfW, Math.abs(dy) + halfH);
@@ -5733,15 +6583,8 @@ If you want to offset all timestamps of a track such that the first one is zero,
           g.arc(X, Y, ring.r, from, to);
         }
       }
-      if (s.glow) {
-        g.lineWidth = s.thickness + 4;
-        g.strokeStyle = ink(color, 57, s.glow * 25e-4);
-        g.stroke();
-      }
-      const active = actor?.next ?? w.next;
-      g.lineWidth = s.thickness;
-      g.strokeStyle = ink(color, i === active ? 83 : 62 + i % 5 * 3, 0.93);
-      g.stroke();
+      const active = i === (actor?.next ?? w.next);
+      paintNeonArc(g, color, s.thickness, neon, false, active, active ? 83 : 62 + i % 5 * 3);
     }
   }
   function drawRingRace(g, w, meter, assets, thumbnail) {
@@ -5773,7 +6616,7 @@ If you want to offset all timestamps of a track such that the first one is zero,
         g.fillStyle = ink(hue(w.s, b.i * 8), 82);
         g.textAlign = "center";
         g.textBaseline = "middle";
-        const label = name + (w.s.counter ? " · " + Math.max(0, w.goal - b.next) : "");
+        const label = name + (visibleRingCounter(w) ? " · " + ringCounterText(w.s.counterFormat, ringProgress(w, b)) : "");
         g.fillText(label, centerX, y + cellHeight - 17, cellWidth - 18);
       }
       g.restore();
@@ -5783,6 +6626,7 @@ If you want to offset all timestamps of a track such that the first one is zero,
   var densePoint = (x, y) => ({ x, y: y - Y + denseCenterY });
   function drawDenseRings(g, w) {
     const { s, t } = w, palette = palettes[s.palette] || palettes.Laser;
+    const neon = s.ringGlow / 100;
     const tint = s.mode === "mass" && s.palette === "Laser" ? 27 + 14.1 * t : palette[0] + 6 * t;
     const far = Math.hypot(W / 2, Math.max(denseCenterY, H - denseCenterY)) + 12;
     g.lineCap = "round";
@@ -5791,27 +6635,98 @@ If you want to offset all timestamps of a track such that the first one is zero,
       if (r2 > far) break;
       if (ring.dead) continue;
       const a = rotateGap(w, ring), color = s.rainbow ? hue(s, i, t) : tint + i * (s.mode === "vortex" ? 0.49 : 0.058);
-      const width = s.thickness;
       const half = gapHalf(w, ring);
       arc(g, X, denseCenterY, r2, a + half, a + TAU - half);
-      if (s.glow) {
-        g.lineWidth = width + 2.2;
-        g.strokeStyle = ink(color, 68, s.glow * 1e-3);
-        g.stroke();
-      }
-      g.lineWidth = width;
-      g.strokeStyle = "hsla(" + color + ",52%," + (i === w.next ? 94 : 87 + i % 4) + "%,.94)";
-      g.stroke();
+      paintNeonArc(g, color, s.thickness, neon, true, i === w.next, i === w.next ? 94 : 87 + i % 4);
     }
   }
-  function denseGauge(g, w) {
+  function hudCard(g, { x, y, size, color, opacity, background, boxColor, label, lines, fraction }) {
+    if (!opacity) return;
     g.save();
-    g.font = "850 49px Inter, system-ui";
+    g.globalAlpha *= opacity / 100;
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.fillStyle = "#dad5e46d";
-    g.fillText(Math.max(0, w.goal - w.count).toLocaleString("en-US"), X, denseCenterY);
+    const labelSize = Math.min(26, Math.max(10, size * 0.35)), lineHeight = size * 1.19;
+    const maxWidth = W - 44;
+    g.font = "800 " + size + "px Inter, system-ui";
+    let width = Math.max(1, ...lines.map((line3) => g.measureText(line3).width));
+    if (label) {
+      g.font = "650 " + labelSize + "px Inter, system-ui";
+      width = Math.max(width, g.measureText(label).width);
+    }
+    width = Math.min(maxWidth, fraction === void 0 ? width : Math.max(100, width));
+    const labelHeight = label ? labelSize + 8 : 0;
+    const barHeight = fraction === void 0 ? 0 : 13, padding = 10;
+    const blockHeight = labelHeight + lineHeight * lines.length + barHeight;
+    const top = y - blockHeight / 2;
+    if (background) {
+      g.save();
+      g.globalAlpha *= background / 100;
+      g.fillStyle = boxColor;
+      g.beginPath();
+      g.roundRect(x - width / 2 - padding, top - padding, width + 2 * padding, blockHeight + 2 * padding, 12);
+      g.fill();
+      g.restore();
+    }
+    g.fillStyle = color;
+    if (label) g.fillText(label, x, top + labelSize / 2, width);
+    g.font = "800 " + size + "px Inter, system-ui";
+    lines.forEach((line3, i) => g.fillText(line3, x, top + labelHeight + (i + 0.5) * lineHeight, width));
+    if (barHeight) {
+      const barWidth = Math.max(100, width);
+      const left = x - barWidth / 2, barY = top + blockHeight - 4;
+      g.save();
+      g.globalAlpha *= 0.25;
+      g.fillRect(left, barY, barWidth, 4);
+      g.restore();
+      g.fillRect(left, barY, barWidth * fraction, 4);
+    }
     g.restore();
+  }
+  function visibleRingCounter(w) {
+    return w.s.counter && !(w.s.counterHideOnResult && resultContent(w));
+  }
+  function drawRingCounter(g, w) {
+    const { s } = w, p = ringProgress(w);
+    const y = s.counterY ? H * s.counterY / 100 : w.dense ? denseCenterY : w.s.mode === "escapeRace" ? H * 0.043 : H * 0.81;
+    const label = s.counterLabel || (w.dense || w.s.mode === "escapeRace" ? "" : {
+      remaining: "ОСТАЛОСЬ КОЛЕЦ",
+      passed: "ПРОЙДЕНО КОЛЕЦ",
+      fraction: "КОЛЬЦА",
+      percent: "ПРОГРЕСС"
+    }[s.counterFormat]);
+    hudCard(g, {
+      x: W * s.counterX / 100,
+      y,
+      size: s.counterSize,
+      color: s.counterColor,
+      opacity: s.counterOpacity,
+      background: s.counterBackground,
+      boxColor: s.counterBoxColor,
+      label,
+      lines: [ringCounterText(s.counterFormat, p)],
+      fraction: s.counterBar ? p.fraction : void 0
+    });
+  }
+  function drawStreak(g, w) {
+    if (!w.s.streakBoost || !passableModes.has(w.s.mode)) return;
+    let streak = 0;
+    for (const ball of w.bodies) {
+      if (w.t - ball.lastPass <= 0.46) streak = Math.max(streak, ball.streak);
+    }
+    if (streak < 2) return;
+    const y = w.dense ? H * 0.593 : w.s.mode === "escapeRace" ? H * 0.082 : H * 0.748;
+    hudCard(g, {
+      x: X,
+      y,
+      size: 17,
+      color: "#ffdd91",
+      opacity: 100,
+      background: 78,
+      boxColor: "#301528",
+      label: "",
+      lines: ["STREAK ×" + formatNumber(streak)]
+    });
   }
   function drawDenseBodies(g, w) {
     const { s } = w;
@@ -5872,6 +6787,7 @@ If you want to offset all timestamps of a track such that the first one is zero,
       g.fillStyle = s.material === "glass" ? white : material(g, { ...b, x: p.x, y: p.y }, core, s, 0);
       point(g, p.x, p.y, core);
       g.fill();
+      drawBallSpin(g, w, b, p.x, p.y, core);
     }
   }
   function drawDenseImpact(g, w) {
@@ -5929,7 +6845,7 @@ If you want to offset all timestamps of a track such that the first one is zero,
   function drawDenseScene(g, w, recent, thumbnail) {
     drawDenseRings(g, w);
     drawDenseImpact(g, w);
-    if (w.s.counter && !thumbnail) denseGauge(g, w);
+    if (!thumbnail && visibleRingCounter(w)) drawRingCounter(g, w);
     drawDenseBodies(g, w);
     const project = (object) => {
       return { ...object, ...densePoint(object.x, object.y) };
@@ -6111,10 +7027,10 @@ If you want to offset all timestamps of a track such that the first one is zero,
     }
   }
   function patterns(g, w, meter) {
-    const { s, t } = w, { energy, band } = meter, h = hue(s, 3, t * 0.2), beat = energy * (s.beatSync ? 1 : 0), period = 60 / s.bpm;
-    const color = (i, a = 1) => ink(hue(s, i, t * 0.4), 66, a);
+    const { s, t, orientation, motionPhase } = w, { energy, band } = meter, h = hue(s, 3 + orientation * 6, t * 0.2), beat = energy * (s.beatSync ? 1 : 0), period = 60 / s.bpm;
+    const color = (i, a = 1) => ink(hue(s, i + orientation * 6, t * 0.4), 66, a);
     if (s.mode === "spiro") {
-      const rot = t * 0.7;
+      const rot = t * 0.7 + orientation;
       const loop = (i) => {
         const a = i * 0.023 + rot;
         return [X + 147 * Math.cos(a) + 74 * Math.cos(a * 5 + rot), Y + 147 * Math.sin(a) - 74 * Math.sin(a * 5 + rot)];
@@ -6137,7 +7053,7 @@ If you want to offset all timestamps of a track such that the first one is zero,
       g.fill();
     } else if (s.mode === "poly") {
       for (let i = 0; i < Math.min(28, s.balls); i++) {
-        const r2 = 28 + i * 210 / Math.max(4, s.balls - 1), p = t / (period * 6 / (i + 3)), a = Math.PI + p % 1 * Math.PI * 2;
+        const r2 = 28 + i * 210 / Math.max(4, s.balls - 1), p = t / (period * 6 / (i + 3)), a = Math.PI + orientation + p % 1 * TAU;
         g.strokeStyle = color(i * 4, 0.55);
         g.lineWidth = 2;
         point(g, X, Y, r2);
@@ -6152,7 +7068,7 @@ If you want to offset all timestamps of a track such that the first one is zero,
         g.lineWidth = 1.6;
         g.strokeStyle = color(j * 4, 0.78);
         g.fillStyle = color(j * 4, 0.06);
-        const phase = t * (j % 2 === 0 ? 0.14 : -0.1) + j * 0.16;
+        const phase = t * (j % 2 === 0 ? 0.14 : -0.1) + j * 0.16 + orientation * (1 + j * 0.04);
         for (let i = 0; i < n; i++) {
           const a = i * TAU / n + phase;
           g.save();
@@ -6170,7 +7086,7 @@ If you want to offset all timestamps of a track such that the first one is zero,
       grad.addColorStop(0, color(28));
       grad.addColorStop(1, color(1, 0.5));
       for (let i = 0; i < 60; i++) {
-        const a = band(Math.floor(i / 5)), ht = 8 + Math.max(0, a) * 245 * (0.82 + 0.18 * Math.sin(i * 1.7 + t * 2.4));
+        const a = band(Math.floor(i / 5)), ht = 8 + Math.max(0, a) * 245 * (0.82 + 0.18 * Math.sin(i * 1.7 + t * 2.4 + orientation)) + Math.sin(i * 0.87 + orientation) * motionPhase * 7;
         g.fillStyle = grad;
         g.fillRect(50 + i * 8.3, baseline - ht, 5.9, ht);
         g.fillStyle = color(i, 0.15);
@@ -6187,7 +7103,7 @@ If you want to offset all timestamps of a track such that the first one is zero,
         g.strokeStyle = color(i * 2, 0.15 + i * 0.026);
         g.beginPath();
         for (let j = 0; j <= 80; j++) {
-          const a = j * TAU / 80, r2 = 18 + i * 11 + beat * (7 + i * 1.1) + Math.sin(a * 7 + t * 2 + i * 0.4) * band(i % 12) * 13;
+          const a = j * TAU / 80, r2 = 18 + i * 11 + beat * (7 + i * 1.1) + Math.sin(a * 7 + t * 2 + i * 0.4 + orientation) * (band(i % 12) * 13 + motionPhase * 3);
           g.lineTo(X + Math.cos(a) * r2, Y + Math.sin(a) * r2);
         }
         g.closePath();
@@ -6205,16 +7121,16 @@ If you want to offset all timestamps of a track such that the first one is zero,
         g.fillStyle = col;
         if (piano) {
           g.beginPath();
-          g.roundRect(x - key * 0.34, bottom - offset - 38, key * 0.68, 37, 5);
+          g.roundRect(x - key * 0.34, bottom - offset - 38, key * (0.68 - motionPhase * 0.14), 37, 5);
           g.fill();
         } else {
-          const source = nt.pitch % 2 ? 492 : 107, f = clamp(1 - (nt.t - t) / 1.42, 0, 1);
+          const source = (nt.pitch % 2 ? 492 : 107) + Math.sin(orientation + nt.pitch) * motionPhase * 44, f = clamp(1 - (nt.t - t) / 1.42, 0, 1);
           point(g, source + (x - source) * f, bottom - 480 * (1 - f) * (0.8 + f), 8.5);
           g.fill();
         }
       }
       for (let i = 0; i < keys; i++) {
-        g.fillStyle = active.has(i) ? color(i * 2.7) : piano ? i % 5 === 2 ? "#5a5573" : "#cac5dd" : color(i * 4, 0.6);
+        g.fillStyle = active.has(i) ? color(i * 2.7) : piano ? i % 5 === 2 ? "#5a5573" : motionPhase ? color(i * 0.8, 0.46) : "#cac5dd" : color(i * 4, 0.6);
         g.beginPath();
         g.roundRect(54 + i * key, bottom, key - 2, piano ? 65 : 25 + i * 2.1, 4);
         g.fill();
@@ -6265,50 +7181,113 @@ If you want to offset all timestamps of a track such that the first one is zero,
   var segmenter = globalThis.Intl?.Segmenter ? new Intl.Segmenter(void 0, { granularity: "grapheme" }) : null;
   var characters = (line3) => segmenter ? Array.from(segmenter.segment(line3), (s) => s.segment) : Array.from(line3);
   function lineWidth(g, line3, spacing) {
-    const text = characters(line3);
     if ("letterSpacing" in g || !spacing) return g.measureText(line3).width;
-    return Math.max(0, text.reduce((v, c) => v + g.measureText(c).width + spacing, 0) - spacing);
+    return Math.max(0, characters(line3).reduce((v, c) => v + g.measureText(c).width + spacing, 0) - spacing);
   }
-  function watermarkLayout(g, s, t, assets = {}) {
-    const custom = assets.markBitmap;
-    const font = s.font === "Custom" && assets.fontFamily ? assets.fontFamily : s.font === "Custom" ? "Arial" : s.font;
-    g.font = (s.bold ? "700" : "400") + " " + s.markSize + 'px "' + font + '", Inter, sans-serif';
-    const lines = s.markText.split("\\n").slice(0, 10);
+  function textLayer(s, layer, assets = {}) {
+    const isTitle = layer === "title";
+    const result = { text: isTitle ? s.title : s.markText, enabled: isTitle || s.watermark };
+    for (const key of Object.keys(textStyleDefaults)) result[key] = s[isTitle ? titleKey(key) : key];
+    result.fontFamily = isTitle ? assets.titleFontFamily : assets.fontFamily;
+    result.bitmap = isTitle ? assets.titleBitmap : assets.markBitmap;
+    return result;
+  }
+  function textLayout(g, s) {
+    const font = s.font === "Custom" ? s.fontFamily || "Arial" : s.font;
+    g.font = (s.markItalic ? "italic " : "") + (s.bold ? "700" : "400") + " " + s.markSize + 'px "' + font + '", Inter, sans-serif';
     if ("letterSpacing" in g) g.letterSpacing = s.spacing + "px";
-    const widths = lines.map((l) => lineWidth(g, l, s.spacing));
-    const idealWidth = custom?.width ?? Math.max(1, ...widths);
-    const lineHeight = s.markSize * 1.23;
-    const width = custom ? custom.width : idealWidth, height = custom ? custom.height : lines.length * lineHeight;
-    return { lines, widths, width, height, lineHeight, x: W * s.markX / 100, y: H * s.markY / 100 };
-  }
-  function drawMark(g, s, t, assets = {}) {
-    if (!s.watermark || !s.markText.trim()) return;
-    g.save();
-    const bounds = watermarkLayout(g, s, t, assets), { lines, widths, lineHeight, x, y } = bounds;
-    const anim = clamp(t / 0.72, 0, 1), slide = s.markAnim === "rise" ? (1 - anim) ** 3 * 41 : 0;
-    g.globalAlpha = s.opacity / 100 * (s.markAnim === "none" ? 1 : anim);
-    if (assets.markBitmap) {
-      g.drawImage(assets.markBitmap.image, x - bounds.width / 2, y + slide - bounds.height / 2, bounds.width, bounds.height);
-      g.restore();
-      return;
+    const text = s.markCase === "upper" ? s.text.toLocaleUpperCase() : s.markCase === "lower" ? s.text.toLocaleLowerCase() : s.text;
+    const max = W * s.markWidth / 100;
+    const lines = [];
+    for (const paragraph of text.split("\\n")) {
+      let line3 = "";
+      for (let word of paragraph.split(/\\s+/)) {
+        if (line3 && word && lineWidth(g, line3 + " " + word, s.spacing) > max) {
+          lines.push(line3);
+          line3 = "";
+        }
+        if (lineWidth(g, word, s.spacing) > max) {
+          let piece = "";
+          for (const ch of characters(word)) {
+            if (piece && lineWidth(g, piece + ch, s.spacing) > max) {
+              lines.push(piece);
+              piece = "";
+            }
+            piece += ch;
+          }
+          word = piece;
+        }
+        line3 += (line3 && word ? " " : "") + word;
+      }
+      lines.push(line3);
     }
-    paintText(g, s, lines, widths, lineHeight, x, y + slide);
-    g.restore();
+    const widths = lines.map((l) => lineWidth(g, l, s.spacing));
+    const lineHeight = s.markSize * s.markLineHeight / 100;
+    const width = Math.max(1, ...widths);
+    const height = (lines.length - 1) * lineHeight + s.markSize * 1.23;
+    return { lines, widths, lineHeight, width, height };
   }
-  function paintText(g, s, lines, widths, lineHeight, x, y) {
+  function animationProgress(kind, p, leaving = false) {
+    if (kind === "none") return { alpha: 1, dy: 0, scale: 1 };
+    const ease = 1 - (1 - p) ** 3;
+    return {
+      alpha: p,
+      dy: kind === "rise" ? (1 - ease) * (leaving ? -41 : 41) : 0,
+      scale: kind === "zoom" ? 0.64 + 0.36 * ease : 1
+    };
+  }
+  function textPlacement(g, settings, t, assets = {}, layer = "mark") {
+    const s = textLayer(settings, layer, assets);
+    if (!s.enabled || !s.text?.trim()) return null;
+    const end = s.markEnd > 0 ? Math.min(settings.duration, s.markEnd) : settings.duration;
+    if (t < s.markStart || t > end || end < s.markStart) return null;
+    const enter = animationProgress(s.markAnim, clamp((t - s.markStart) / s.markAnimTime, 0, 1));
+    const exit = animationProgress(s.markExit, clamp((end - t) / s.markExitTime, 0, 1), true);
+    const bounds = s.bitmap || textLayout(g, s);
+    return {
+      s,
+      bounds,
+      x: W * s.markX / 100,
+      y: H * s.markY / 100 + enter.dy + exit.dy,
+      alpha: s.opacity / 100 * enter.alpha * exit.alpha,
+      scale: enter.scale * exit.scale,
+      angle: s.markAngle * Math.PI / 180
+    };
+  }
+  function paintText(g, s, b) {
+    const { lines, widths, lineHeight, width, height } = b;
+    if (s.markBoxOpacity) {
+      g.save();
+      g.globalAlpha *= s.markBoxOpacity / 100;
+      g.fillStyle = s.markBoxColor;
+      const p = s.markPadding;
+      g.beginPath();
+      g.roundRect(-width / 2 - p, -height / 2 - p, width + 2 * p, height + 2 * p, s.markRadius);
+      g.fill();
+      g.restore();
+    }
     g.textBaseline = "middle";
     g.textAlign = "left";
     g.lineJoin = "round";
     g.lineWidth = s.outline * 2;
     g.strokeStyle = s.outlineColor;
-    g.fillStyle = s.markColor;
-    const run = (blur, color, offset) => {
+    let fill = s.markColor;
+    if (s.markGradient) {
+      const angle = s.markGradientAngle * Math.PI / 180, dx = Math.cos(angle), dy = Math.sin(angle);
+      const radius = (width * Math.abs(dx) + height * Math.abs(dy)) / 2;
+      fill = g.createLinearGradient(-dx * radius, -dy * radius, dx * radius, dy * radius);
+      fill.addColorStop(0, s.markColor);
+      fill.addColorStop(1, s.markColor2);
+    }
+    g.fillStyle = fill;
+    const run = (blur, color, x, y) => {
       g.shadowBlur = blur;
       g.shadowColor = color;
-      g.shadowOffsetY = offset;
+      g.shadowOffsetX = x;
+      g.shadowOffsetY = y;
       lines.forEach((l, i) => {
-        let at = x - widths[i] / 2;
-        const yy = y + (i - (lines.length - 1) / 2) * lineHeight;
+        let at = s.markAlign === "left" ? -width / 2 : s.markAlign === "right" ? width / 2 - widths[i] : -widths[i] / 2;
+        const yy = (i - (lines.length - 1) / 2) * lineHeight;
         const native = "letterSpacing" in g || !s.spacing;
         for (const word of native ? [l] : characters(l)) {
           if (s.outline) g.strokeText(word, at, yy);
@@ -6317,8 +7296,22 @@ If you want to offset all timestamps of a track such that the first one is zero,
         }
       });
     };
-    if (s.shadow) run(s.shadow, "#03020b", s.shadow * 0.42);
-    run(s.markGlow, s.markColor, 0);
+    if (s.shadow || s.markShadowX || s.markShadowY) run(s.shadow, s.markShadowColor, s.markShadowX, s.markShadowY);
+    run(s.markGlow, s.markColor, 0, 0);
+  }
+  function drawTextLayer(g, settings, t, assets, layer) {
+    g.save();
+    const placement = textPlacement(g, settings, t, assets, layer);
+    if (placement) {
+      const { s, bounds, x, y, alpha, scale, angle } = placement;
+      g.globalAlpha *= alpha;
+      g.translate(x, y);
+      g.rotate(angle);
+      g.scale(scale, scale);
+      if (s.bitmap) g.drawImage(s.bitmap.image, -bounds.width / 2, -bounds.height / 2, bounds.width, bounds.height);
+      else paintText(g, s, bounds);
+    }
+    g.restore();
   }
   function overlays(g, w, thumbnail) {
     if (thumbnail) return;
@@ -6326,21 +7319,19 @@ If you want to offset all timestamps of a track such that the first one is zero,
     g.save();
     g.textAlign = "center";
     g.textBaseline = "middle";
-    if (s.title.trim()) {
-      g.fillStyle = "#f6efff";
-      g.shadowBlur = 16;
-      g.shadowColor = "#080710";
-      g.font = "bold 38px Inter, system-ui";
-      g.fillText(s.title, X, 125, 535);
-      g.shadowBlur = 0;
-    }
-    if (s.counter && !w.dense && w.total > 0 && w.count <= w.total && !["battle", "thread", "royale", "photo", "triangle", "fusion", "escapeRace", "bounce", "shrink"].includes(s.mode)) {
-      g.fillStyle = "#c5b9df";
-      g.font = "600 13px Inter, system-ui";
-      g.fillText(s.mode === "elimination" ? "В ИГРЕ" : "ОСТАЛОСЬ КОЛЕЦ", X, 845);
-      g.font = "700 30px Inter, system-ui";
-      g.fillStyle = "#f9f2ff";
-      g.fillText(String(Math.max(0, (w.goal ?? w.total) - w.count) + (s.mode === "elimination" ? 1 : 0)), X, 878);
+    if (!w.dense && passableModes.has(s.mode) && visibleRingCounter(w)) drawRingCounter(g, w);
+    if (s.counter && s.mode === "elimination") {
+      hudCard(g, {
+        x: W * s.counterX / 100,
+        y: s.counterY ? H * s.counterY / 100 : H * 0.81,
+        size: s.counterSize,
+        color: s.counterColor,
+        opacity: s.counterOpacity,
+        background: s.counterBackground,
+        boxColor: s.counterBoxColor,
+        label: s.counterLabel || "В ИГРЕ",
+        lines: [formatNumber(s.balls - w.count)]
+      });
     }
     if (s.counter && s.mode === "war") {
       let n = 0;
@@ -6358,11 +7349,18 @@ If you want to offset all timestamps of a track such that the first one is zero,
         g.fillText(String(b.points), 102 + i * 395 / Math.max(1, Math.min(w.bodies.length, 8) - 1), 170);
       });
     }
-    if (s.counter && w.winner >= 0) {
-      g.font = "700 25px Inter, system-ui";
-      g.fillStyle = "#fff7ff";
-      g.fillText((s.names.split(",")[w.winner]?.trim() || "Шар " + (w.winner + 1)) + " победил", X, 948, 465);
-    }
+    const result = resultContent(w);
+    if (result) hudCard(g, {
+      x: W * s.resultX / 100,
+      y: H * s.resultY / 100,
+      size: s.resultSize,
+      color: s.resultColor,
+      opacity: s.resultOpacity,
+      background: s.resultBackground,
+      boxColor: s.resultBoxColor,
+      label: result.title,
+      lines: result.lines
+    });
     g.restore();
   }
   function render(g, w, assets = {}, thumbnail = false) {
@@ -6399,7 +7397,11 @@ If you want to offset all timestamps of a track such that the first one is zero,
       g.globalAlpha = 1;
     }
     overlays(g, w, thumbnail);
-    if (!thumbnail) drawMark(g, s, t, assets);
+    if (!thumbnail) {
+      drawStreak(g, w);
+      drawTextLayer(g, s, t, assets, "title");
+      drawTextLayer(g, s, t, assets, "mark");
+    }
   }
 
   // js/export-worker.js
@@ -6466,25 +7468,55 @@ If you want to offset all timestamps of a track such that the first one is zero,
     });
   }
   async function encodeAAC(audio, config, muxer) {
-    let error = null, firstTime = null;
-    const block = 1024, channels = audio.length, len = audio[0].length;
-    const endTime = Math.round(len * 1e6 / 48e3);
+    let error = null, rejectWaiting = null, firstTime = null, packets = 0;
+    const block = 1024, channels = audio.length, len = audio[0].length, rate = config.sampleRate;
+    const time = (sample) => Math.round(sample * 1e6 / rate);
+    const endTime = time(len);
+    const failAudio = (e) => {
+      error = e;
+      rejectWaiting?.(e);
+    };
     const enc = new AudioEncoder({
       output: (chunk, meta) => {
         firstTime ??= chunk.timestamp;
-        const timestamp = chunk.timestamp - firstTime;
-        const duration = Math.min(chunk.duration ?? Math.round(block * 1e6 / 48e3), endTime - timestamp);
-        if (duration <= 0) return;
-        if (duration === chunk.duration) muxer.addAudioChunk(chunk, meta, timestamp);
-        else {
+        const timestamp = time(packets * block);
+        if (timestamp >= endTime || error) return;
+        if (Math.abs(chunk.timestamp - firstTime - timestamp) > 1500) {
+          failAudio(Error("Кодер AAC вернул разрыв во времени."));
+          return;
+        }
+        packets++;
+        const duration = Math.min(time(packets * block), endTime) - timestamp;
+        try {
           const data = new Uint8Array(chunk.byteLength);
           chunk.copyTo(data);
           muxer.addAudioChunkRaw(data, chunk.type, timestamp, duration, meta);
+        } catch (e) {
+          failAudio(e);
         }
       },
-      error: (e) => {
-        error = e;
+      error: failAudio
+    });
+    const drainQueue = () => new Promise((resolve, reject) => {
+      const cleanup = () => {
+        enc.removeEventListener("dequeue", check);
+        rejectWaiting = null;
+      };
+      const check = () => {
+        if (enc.encodeQueueSize >= 16) return;
+        cleanup();
+        resolve();
+      };
+      rejectWaiting = (e) => {
+        cleanup();
+        reject(e);
+      };
+      if (error) {
+        rejectWaiting(error);
+        return;
       }
+      enc.addEventListener("dequeue", check);
+      check();
     });
     try {
       enc.configure(config);
@@ -6495,19 +7527,23 @@ If you want to offset all timestamps of a track such that the first one is zero,
         for (let ch = 0; ch < channels; ch++) samples.set(audio[ch].subarray(offset, offset + n), ch * block);
         const a = new AudioData({
           format: "f32-planar",
-          sampleRate: 48e3,
+          sampleRate: rate,
           numberOfFrames: block,
           numberOfChannels: channels,
-          timestamp: Math.round(offset * 1e6 / 48e3),
+          timestamp: time(offset),
           data: samples
         });
-        enc.encode(a);
-        a.close();
-        if (enc.encodeQueueSize > 32) await enc.flush();
+        try {
+          enc.encode(a);
+        } finally {
+          a.close();
+        }
+        if (enc.encodeQueueSize >= 32) await drainQueue();
         if (error) throw error;
       }
       await enc.flush();
       if (error) throw error;
+      if (packets * block < len) throw Error("Кодер AAC вернул неполную звуковую дорожку.");
     } finally {
       if (enc.state !== "closed") enc.close();
     }
@@ -6817,7 +7853,7 @@ If you want to offset all timestamps of a track such that the first one is zero,
     const f = defs[key], v = s[key], label = "<span>" + escape(f.name) + "</span>";
     const base = 'data-key="' + key + '" id="setting-' + key + '"';
     if (f.type === "select") {
-      const options = f.options.map(([k, name]) => '<option value="' + escape(k) + '"' + (k === v ? " selected" : "") + (key === "font" && k === "Custom" && !asset.fontFamily ? " disabled" : "") + ">" + escape(name) + "</option>").join("");
+      const options = f.options.map(([k, name]) => '<option value="' + escape(k) + '"' + (k === v ? " selected" : "") + (k === "Custom" && (key === "font" && !asset.fontFamily || key === titleKey("font") && !asset.titleFontFamily) ? " disabled" : "") + ">" + escape(name) + "</option>").join("");
       return '<label class="field">' + label + "<select " + base + ">" + options + "</select></label>";
     }
     if (f.type === "checkbox") {
@@ -6841,6 +7877,52 @@ If you want to offset all timestamps of a track such that the first one is zero,
   function fileInput(id, label, accept, filename = "", multiple = false) {
     return '<label class="button secondary file-btn">' + icon("upload") + "<span>" + label + '</span><input id="' + id + '" type="file" accept="' + accept + '"' + (multiple ? " multiple" : "") + "></label>" + (filename ? '<small class="file-name">' + escape(filename) + "</small>" : "");
   }
+  var textSections = [
+    ["Шрифт и строки", "font", "markSize", "bold", "markItalic", "markCase", "markAlign", "markWidth", "spacing", "markLineHeight"],
+    ["Цвет и эффекты", "markColor", "opacity", "markGradient", "markColor2", "markGradientAngle", "outline", "outlineColor", "markGlow", "shadow", "markShadowColor", "markShadowX", "markShadowY"],
+    ["Подложка", "markBoxOpacity", "markBoxColor", "markPadding", "markRadius"],
+    ["Положение", "markX", "markY", "markAngle"],
+    ["Время и анимация", "markStart", "markEnd", "markAnim", "markAnimTime", "markExit", "markExitTime"]
+  ];
+  var editingText = "title";
+  var textPanel = (name, body, open = false) => '<details class="text-options"' + (open ? " open" : "") + "><summary>" + name + "</summary>" + body + "</details>";
+  var hudStyle = (prefix) => fieldsHTML(...hudStyleFields(prefix).map((f) => f.key));
+  function scoreboardControls(layer) {
+    const rings = passableModes.has(s.mode);
+    if (layer === "counter") {
+      if (!rings && s.mode !== "elimination" && s.mode !== "war" && s.mode !== "score") return "<p>В этой сцене нет счётчика.</p>";
+      const ringOptions = rings ? fieldsHTML("counterTarget", "counterFormat", "counterBar", "counterHideOnResult") + '<p id="counter-total"></p>' : "";
+      const options = rings || s.mode === "elimination" ? field2("counterLabel") + textPanel("Оформление", hudStyle("counter")) : "";
+      return field2("counter") + ringOptions + options;
+    }
+    if (!rings && !winnerModes.has(s.mode)) return "<p>В этой сцене нет результата.</p>";
+    const timing = rings ? field2("resultWhen") + '<div id="result-timing"' + (s.resultWhen === "end" ? "" : " hidden") + ">" + field2("resultSeconds") + "</div>" : "";
+    return field2("result") + timing + fieldsHTML("resultTitle", "resultText") + "<p>Пустой текст — автоматический. " + (rings ? "Подстановки: {passed} — пройдено, {total} — всего, {remaining} — осталось, {percent} — процент." : "") + (winnerModes.has(s.mode) ? " {winner} — имя победителя." : "") + "</p>" + textPanel("Оформление", hudStyle("result")) + '<button type="button" class="button secondary" id="preview-result">Перейти к концу ролика</button>';
+  }
+  function textControls() {
+    const layers = [["title", "Заголовок"], ["mark", "Водяной знак"], ["counter", "Счётчик"], ["result", "Результат"]];
+    const buttons = layers.map(([key, label2]) => '<button type="button" class="button secondary" data-text-layer="' + key + '" aria-pressed="' + (key === editingText) + '">' + label2 + "</button>").join("");
+    const header = section("Слой текста", '<div class="pair text-layers">' + buttons + "</div>");
+    const label = layers.find(([key]) => key === editingText)[1];
+    if (editingText === "counter" || editingText === "result") return header + section(label, scoreboardControls(editingText));
+    const isTitle = editingText === "title";
+    const editor = textSections.map(([name, ...keys], i) => {
+      const file = i === 0 ? fileInput(
+        isTitle ? "title-font-file" : "font-file",
+        "Загрузить TTF / OTF / WOFF2",
+        ".ttf,.otf,.woff,.woff2",
+        isTitle ? asset.titleFontName : asset.fontName
+      ) + '<div class="font-sample" id="font-sample"></div>' : "";
+      return textPanel(name, fieldsHTML(...keys.map((key) => isTitle ? titleKey(key) : key)) + file, i === 0);
+    }).join("");
+    return header + section(label, isTitle ? field2("title") + editor : field2("watermark") + (s.watermark ? field2("markText") + editor : "")) + '<p class="text-help">Перетащите надпись прямо на видео. Время появления и исчезновения задаётся от начала ролика.</p>';
+  }
+  function syncScoreboardControls() {
+    const total = $("counter-total");
+    if (total && world) total.textContent = "Колец в счёте: " + formatNumber(ringProgress(world).total) + " из " + formatNumber(world.total);
+    const timing = $("result-timing");
+    if (timing) timing.hidden = s.resultWhen !== "end";
+  }
   function applyTab() {
     const controls = $("controls");
     let html = "";
@@ -6850,10 +7932,10 @@ If you want to offset all timestamps of a track such that the first one is zero,
     });
     if (tab === "motion") {
       const pattern = ["spiro", "mandala", "spectrum", "pulse", "piano", "machine", "poly"].includes(s.mode);
-      if (!pattern || s.mode === "poly") html += section("Шарики", s.mode === "poly" ? field2("balls") : fieldsHTML("balls", "ballSize", "speed", "gravity", "bounce"));
+      if (!pattern || s.mode === "poly") html += section("Шарики", s.mode === "poly" ? field2("balls") : fieldsHTML("balls", "ballSize", "speed", "gravity", "bounce") + (passableModes.has(s.mode) ? fieldsHTML("passBoost", "streakBoost") : ""));
       if (ringModes.has(s.mode)) {
         const dense = s.mode === "mass" || s.mode === "vortex", closed = ["bounce", "shrink"].includes(s.mode);
-        const goal = passableModes.has(s.mode) ? field2("passable") + "<p>Это цель для счётчика. У всех колец остаются отверстия. 0 — пройти все.</p>" : "";
+        const goal = passableModes.has(s.mode) ? field2("passable") + "<p>Это цель для счётчика в режиме «Только заданная цель». 0 — все кольца сцены.</p>" : "";
         html += section("Кольца", (dense ? denseControl() + field2("corridor") : closed || s.mode === "elimination" ? "" : field2("rings")) + goal + field2("thickness") + (closed ? "" : fieldsHTML("gap", "spin", "direction")));
       }
       if (["thread", "royale", "photo", "triangle", "fusion", "battle", "escapeRace", "race", "score", "war", "elimination"].includes(s.mode)) {
@@ -6862,32 +7944,38 @@ If you want to offset all timestamps of a track such that the first one is zero,
       html += section("Вариации", field2("seed") + '<div class="pair"><button class="button secondary" id="randomize">' + icon("shuffle") + "Случайные параметры</button></div>");
     } else if (tab === "style") {
       const swatches = Object.entries(palettes).map(([name, [a, b, c]]) => '<button class="swatch" type="button" data-palette="' + name + '" aria-pressed="' + (name === s.palette) + '"><span class="swatch-bar" style="background:linear-gradient(105deg,hsl(' + a + " 88% 62%),hsl(" + b + " 87% 66%),hsl(" + c + ' 84% 60%))"></span>' + name + "</button>").join("");
-      html = section("Палитра", '<div class="palette-grid">' + swatches + "</div>") + section("Оформление", fieldsHTML("material", "background") + '<div class="pair">' + fileInput("background-file", "Загрузить фон", "image/*", asset.backgroundName) + (asset.background ? '<button class="button secondary" id="clear-bg">Убрать</button>' : "") + "</div>") + section("Эффекты", fieldsHTML("glow", "trail", "particles", "blur", "shock", "stars", "rainbow", "rgb", "lightning", "flash", "shake", "glitch"));
+      html = section("Палитра", '<div class="palette-grid">' + swatches + "</div>") + section("Оформление", fieldsHTML("material", "background") + '<div class="pair">' + fileInput("background-file", "Загрузить фон", "image/*", asset.backgroundName) + (asset.background ? '<button class="button secondary" id="clear-bg">Убрать</button>' : "") + "</div>") + section("Эффекты", (ringModes.has(s.mode) ? field2("ringGlow") : "") + fieldsHTML("glow", "trail", "particles", "blur", "shock", "stars", "rainbow", "rgb", "lightning", "flash", "shake", "glitch"));
     } else if (tab === "audio") {
       html = section("Источник", fieldsHTML("music", "bpm") + fileInput("audio-file", "Загрузить MP3 / WAV", "audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac", asset.audioName) + (s.music === "file" ? fieldsHTML("trim", "trimLength") : ""));
-      html += section("Раскрытие трека", fieldsHTML("initialGain", "finalGain", "bass", "muffle", "reveal") + "<p>При входе шарика в отверстие трек сразу становится громче, чище и басистее. Между проходами эффект плавно спадает.</p>");
+      html += section("Раскрытие трека", fieldsHTML("initialGain", "finalGain", "bass", "muffle", "reveal") + (["bounce", "shrink"].includes(s.mode) ? "<p>В замкнутом кольце трек слышен весь ролик, с приглушёнными высокими частотами.</p>" : "<p>Внутри кольца трек слышен, как за стенкой. На проходах возвращаются громкость и высокие частоты. После последнего кольца звук остаётся открытым.</p>"));
       html += section("Синхронизация", fieldsHTML("beatSync", "drop", "hits", "breaks", "midi") + fileInput("midi-file", "Загрузить MIDI", ".mid,.midi,audio/midi", asset.midiName));
     } else if (tab === "text") {
-      html = section("Текст сцены", fieldsHTML("title", "counter")) + section("Водяной знак", field2("watermark") + (s.watermark ? fieldsHTML("markText", "font") + fileInput("font-file", "Загрузить TTF / OTF / WOFF2", ".ttf,.otf,.woff,.woff2", asset.fontName) + '<div class="font-sample" id="font-sample">Твой текст</div>' + fieldsHTML("markSize", "markColor", "opacity", "bold", "outline", "outlineColor", "shadow", "markGlow", "spacing", "markX", "markY", "markAnim") + "<p>Для перемещения перетащите текст прямо на предпросмотре.</p>" : ""));
+      html = textControls();
     } else {
-      html = section("Параметры MP4", fieldsHTML("matchTrack", "duration") + '<p id="duration-note" role="status"></p>' + (passableModes.has(s.mode) ? field2("finale") : "") + fieldsHTML("resolution", "fps", "bitrate", "quality", "exportEngine") + '<label class="field"><span>Количество вариаций</span><select id="variant-count"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label><p>Разные seed для нескольких версий. Видеокодек H.264, аудиокодек AAC.</p>');
+      html = section("Параметры MP4", fieldsHTML("matchTrack", "duration") + '<p id="duration-note" role="status"></p>' + (passableModes.has(s.mode) ? fieldsHTML("finale", "finaleSpin", "finishAll") : "") + fieldsHTML("resolution", "fps", "bitrate", "quality", "exportEngine") + field2("freshSeed") + '<label class="field"><span>Количество вариаций</span><select id="variant-count"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label><p>Выключите новую вариацию, чтобы экспортировать текущий предпросмотр. В серии каждый дополнительный ролик получает свой номер.</p>');
     }
     controls.innerHTML = html;
     fillIcons(controls);
     syncFontSample();
+    syncScoreboardControls();
     syncDurationControl();
+    const finish = $("setting-finishAll");
+    if (finish) finish.disabled = !s.finale;
     if ($("variant-count")) $("variant-count").value = variations;
   }
   function syncFontSample() {
     const el = $("font-sample");
     if (!el) return;
-    el.style.fontFamily = s.font === "Custom" ? asset.fontFamily || "Arial" : s.font;
-    el.style.fontWeight = s.bold ? "700" : "400";
-    el.style.color = s.markColor;
-    el.textContent = s.markText.trim() || "Твой текст · Aa";
+    const layer = textLayer(s, editingText, asset);
+    el.style.fontFamily = layer.font === "Custom" ? layer.fontFamily || "Arial" : layer.font;
+    el.style.fontWeight = layer.bold ? "700" : "400";
+    el.style.fontStyle = layer.markItalic ? "italic" : "normal";
+    el.style.color = layer.markColor;
+    el.style.textTransform = layer.markCase === "upper" ? "uppercase" : layer.markCase === "lower" ? "lowercase" : "none";
+    el.textContent = layer.text.trim() || "Твой текст · Aa";
   }
-  var physicsKeys = /* @__PURE__ */ new Set(["balls", "ballSize", "speed", "gravity", "bounce", "rings", "dense", "corridor", "passable", "thickness", "gap", "spin", "direction", "seed", "duration", "finale", "matchTrack", "fps", "bpm", "drop", "beatSync", "music", "trim", "trimLength", "midi"]);
-  var visualOnly = /* @__PURE__ */ new Set(["title", "counter", "palette", "material", "background", "glow", "trail", "blur", "shock", "flash", "shake", "rgb", "rainbow", "stars", "glitch", "lightning", "names"]);
+  var physicsKeys = /* @__PURE__ */ new Set(["balls", "ballSize", "speed", "passBoost", "streakBoost", "gravity", "bounce", "rings", "dense", "corridor", "passable", "thickness", "gap", "spin", "direction", "seed", "duration", "finale", "finaleSpin", "finishAll", "matchTrack", "fps", "bpm", "drop", "beatSync", "music", "trim", "trimLength", "midi"]);
+  var visualOnly = /* @__PURE__ */ new Set([...scoreboardKeys, "palette", "material", "background", "glow", "ringGlow", "trail", "blur", "shock", "flash", "shake", "rgb", "rainbow", "stars", "glitch", "lightning", "names"]);
   function update(key, value, soft = false) {
     const parsed = constrain(defs[key], value);
     const next = key === "passable" ? Math.min(parsed, ringCount(s)) : parsed;
@@ -6907,9 +7995,13 @@ If you want to offset all timestamps of a track such that the first one is zero,
         startPlayback();
       }
     }
-    if (key.startsWith("mark") || ["watermark", "font", "outline", "outlineColor", "shadow", "spacing", "bold", "opacity", "resolution"].includes(key)) {
-      if (!["markX", "markY", "markAnim", "opacity"].includes(key)) updateMark();
-      else paintFrame();
+    if (textKeys.has(key) || ["title", "markText", "watermark", "resolution"].includes(key)) {
+      const layers = key === "resolution" ? ["title", "mark"] : [key.startsWith("title") ? "title" : "mark"];
+      if (/(?:Mark|mark)(?:X|Y|Angle|Anim(?:Time)?|Start|End|Exit(?:Time)?)$/.test(key) || key === "opacity" || key === titleKey("opacity")) paintFrame();
+      else {
+        updateTextBitmaps(layers);
+        paintFrame();
+      }
       syncFontSample();
     }
     const out = $("value-" + key);
@@ -6961,18 +8053,21 @@ If you want to offset all timestamps of a track such that the first one is zero,
         invalidate();
         safeStatus("MIDI загружен");
       }
-      if (e.target.id === "font-file") {
+      if (e.target.id === "font-file" || e.target.id === "title-font-file") {
         if (file.size > 16 * 1024 * 1024) throw Error("Выберите шрифт до 16 МБ");
+        const layer = e.target.id === "title-font-file" ? "title" : "mark";
+        const key2 = layer === "title" ? "titleFont" : "font";
         const fontFamily = "ZerboclipFont" + Date.now();
         const face = new FontFace(fontFamily, await file.arrayBuffer());
         await face.load();
         document.fonts.add(face);
-        if (asset.fontFace) document.fonts.delete(asset.fontFace);
-        asset.fontFace = face;
-        asset.fontFamily = fontFamily;
-        asset.fontName = file.name;
-        s = { ...s, font: "Custom" };
-        updateMark();
+        if (asset[key2 + "Face"]) document.fonts.delete(asset[key2 + "Face"]);
+        asset[key2 + "Face"] = face;
+        asset[key2 + "Family"] = fontFamily;
+        asset[key2 + "Name"] = file.name;
+        s = { ...s, [layer === "title" ? titleKey("font") : "font"]: "Custom" };
+        updateTextBitmaps([layer]);
+        paintFrame();
         safeStatus("Шрифт загружен");
       }
       if (e.target.id === "background-file") {
@@ -7049,7 +8144,13 @@ If you want to offset all timestamps of a track such that the first one is zero,
     }
   });
   function randomSeed() {
-    return 1 + Math.random() * 2147483646 | 0;
+    usedSeeds.add(s.seed);
+    let seed;
+    do {
+      seed = 1 + (Math.random() * 2147483647 | 0);
+    } while (usedSeeds.has(seed));
+    usedSeeds.add(seed);
+    return seed;
   }
   function refresh(message, time = 0.23) {
     saveLocal("settings", s);
@@ -7058,7 +8159,7 @@ If you want to offset all timestamps of a track such that the first one is zero,
     resetWorld(time);
     syncControls();
     applyTab();
-    updateMark();
+    updateTextBitmaps();
     if (message) safeStatus(message);
   }
   function chooseMode(id) {
@@ -7066,7 +8167,10 @@ If you want to offset all timestamps of a track such that the first one is zero,
     const scene = sceneSettings(id), preserve = [
       "duration",
       "finale",
+      "finaleSpin",
+      "finishAll",
       "matchTrack",
+      "freshSeed",
       "resolution",
       "fps",
       "bitrate",
@@ -7086,21 +8190,14 @@ If you want to offset all timestamps of a track such that the first one is zero,
       "beatSync",
       "bpm",
       "drop",
+      "passBoost",
+      "streakBoost",
+      "ringGlow",
+      "title",
       "watermark",
       "markText",
-      "font",
-      "markSize",
-      "markColor",
-      "opacity",
-      "bold",
-      "outline",
-      "outlineColor",
-      "shadow",
-      "markGlow",
-      "spacing",
-      "markX",
-      "markY",
-      "markAnim"
+      ...textKeys,
+      ...scoreboardKeys
     ];
     for (const k of preserve) scene[k] = s[k];
     s = scene;
@@ -7241,19 +8338,43 @@ If you want to offset all timestamps of a track such that the first one is zero,
     const rect2 = canvas.getBoundingClientRect();
     return { x: (e.clientX - rect2.left) / rect2.width * W, y: (e.clientY - rect2.top) / rect2.height * H };
   }
+  $("controls").addEventListener("click", (e) => {
+    const layer = e.target.closest("[data-text-layer]")?.dataset.textLayer;
+    if (layer) {
+      editingText = layer;
+      applyTab();
+    }
+    if (e.target.closest("#preview-result")) {
+      stopPlayback();
+      playTime = videoDuration;
+      paintFrame();
+    }
+  });
   canvas.addEventListener("pointerdown", (e) => {
-    if (!s.watermark || !s.markText.trim()) return;
-    const pos = pointer(e), b = watermarkLayout(paint, s, playTime, asset);
-    if (Math.abs(b.x - pos.x) > Math.max(35, b.width / 2 + 18) || Math.abs(b.y - pos.y) > Math.max(44, b.height / 2 + 21)) return;
-    drag = { id: e.pointerId, dx: b.x - pos.x, dy: b.y - pos.y };
-    canvas.setPointerCapture(e.pointerId);
+    const p = pointer(e);
+    for (const layer of ["mark", "title"]) {
+      paint.save();
+      const b = textPlacement(paint, { ...s, duration: videoDuration }, playTime, asset, layer);
+      paint.restore();
+      if (!b || b.alpha < 0.05) continue;
+      const dx = p.x - b.x, dy = p.y - b.y, c = Math.cos(b.angle), sin = Math.sin(b.angle);
+      if (Math.abs(dx * c + dy * sin) > Math.max(28, b.bounds.width * b.scale / 2 + 12) || Math.abs(dy * c - dx * sin) > Math.max(26, b.bounds.height * b.scale / 2 + 12)) continue;
+      const xKey = layer === "title" ? titleKey("markX") : "markX", yKey = layer === "title" ? titleKey("markY") : "markY";
+      drag = { id: e.pointerId, xKey, yKey, dx: W * s[xKey] / 100 - p.x, dy: H * s[yKey] / 100 - p.y };
+      canvas.setPointerCapture(e.pointerId);
+      if (tab === "text" && editingText !== layer) {
+        editingText = layer;
+        applyTab();
+      }
+      break;
+    }
   });
   canvas.addEventListener("pointermove", (e) => {
     if (drag?.id !== e.pointerId) return;
     const p = pointer(e);
     const x = clamp(Math.round((p.x + drag.dx) / W * 100), 0, 100), y = clamp(Math.round((p.y + drag.dy) / H * 100), 0, 100);
-    s = { ...s, markX: x, markY: y };
-    for (const [key, value] of [["markX", x], ["markY", y]]) {
+    s = { ...s, [drag.xKey]: x, [drag.yKey]: y };
+    for (const [key, value] of [[drag.xKey, x], [drag.yKey, y]]) {
       const control = $("setting-" + key);
       if (control) {
         control.value = value;
@@ -7441,7 +8562,7 @@ If you want to offset all timestamps of a track such that the first one is zero,
       exportStatus(0, "Загрузите трек во вкладке «Звук» или выберите другой источник.");
       return;
     }
-    if (s.watermark && s.font === "Custom" && !asset.fontFamily) {
+    if (s.watermark && s.markText.trim() && s.font === "Custom" && !asset.fontFamily || s.title.trim() && s[titleKey("font")] === "Custom" && !asset.titleFontFamily) {
       exportStatus(0, "Загрузите выбранный шрифт во вкладке «Текст».");
       return;
     }
@@ -7449,15 +8570,24 @@ If you want to offset all timestamps of a track such that the first one is zero,
     job = active;
     busy(true);
     exportStatus(0, renderLabels.start);
+    if (s.freshSeed) {
+      s = { ...s, seed: randomSeed() };
+      saveLocal("settings", s);
+      revision++;
+      prepared = null;
+      resetWorld(0.23, false);
+      syncControls();
+      safeStatus("Вариация " + s.seed + " · предпросмотр первого ролика");
+    }
+    usedSeeds.add(s.seed);
     const fixed = { ...s, duration: videoDuration }, source = { audio: asset.audio, midi: asset.midi };
     let resources = {};
     try {
       const sceneMotion = analyze(source.audio, fixed, source.midi);
-      resources = {
-        background: asset.background ? await createImageBitmap(asset.background) : null,
-        photos: [],
-        markBitmap: await makeMarkBitmap(fixed, asset.fontFamily)
-      };
+      resources = { photos: [] };
+      resources.background = asset.background ? await createImageBitmap(asset.background) : null;
+      resources.titleBitmap = await makeTextBitmap(fixed, asset, "title");
+      resources.markBitmap = await makeTextBitmap(fixed, asset, "mark");
       for (const photo of asset.photos || []) resources.photos.push(await createImageBitmap(photo));
       for (let i = 0; i < active.total; i++) {
         if (active.cancelled) break;
@@ -7493,6 +8623,7 @@ If you want to offset all timestamps of a track such that the first one is zero,
       resources.background?.close();
       resources.photos?.forEach((b) => b.close());
       resources.markBitmap?.image.close();
+      resources.titleBitmap?.image.close();
       if (job === active) {
         job = null;
         busy(false);
@@ -7514,8 +8645,8 @@ If you want to offset all timestamps of a track such that the first one is zero,
   refresh();
   updateRoute();
   document.fonts.ready.then(() => {
+    updateTextBitmaps();
     paintFrame();
-    if (s.watermark) updateMark();
   });
 })();
 </script>

@@ -1,4 +1,4 @@
-import { ringModes, passableModes, patternModes, industrialModes, hue, ringCountRange } from './catalog.js';
+import { ringModes, passableModes, patternModes, industrialModes, hue, ringCountRange, byId, defaults } from './catalog.js';
 import { createMechanism, stepMechanism } from './mechanisms.js';
 
 export const W=600, H=1066.6666666667, X=300, Y=523, TAU=Math.PI*2, STEP=1/240;
@@ -11,6 +11,7 @@ export function rng(seed) {
 const denseMode=s=>s.mode==='mass'||s.mode==='vortex';
 const closedMode=s=>s.mode==='bounce'||s.mode==='shrink';
 const arenaMode=s=>closedMode(s)||s.mode==='elimination';
+const streakWindow=.46;
 // These radii are the collision geometry as well as the drawing geometry.
 // Only the ring stack moves after a passage; the ball and its velocity never
 // pass through a camera lens or get rescaled with the remaining ring count.
@@ -33,7 +34,7 @@ export function endingTimes(s){
   if(!s.finale||!passableModes.has(s.mode))return null;
   const length=Math.min(20,Math.max(s.duration*.55,s.duration-5));
   const start=s.duration-length;
-  return {start,aligned:start+length*.25,full:s.duration-length*.20};
+  return {start,aligned:start+length*.25};
 }
 function easedFraction(t,start,end){
   const p=clamp((t-start)/(end-start),0,1);
@@ -41,7 +42,15 @@ function easedFraction(t,start,end){
 }
 export function createWorld(s,data=null,visual=true) {
   const random=rng(s.seed), effects=rng(s.seed^0x596fc7), mode=s.mode;
-  const w={s,data,visual,random,effects,tick:0,t:0,bodies:[],rings:[],particles:[],flashes:[],events:[],count:0,total:0,next:0,
+  // Keep the original look at the catalog seed. Other seeds get their own
+  // orientation and launch angle, separate from the event and particle streams.
+  const varied=s.seed!==(byId[mode]?.options.seed??defaults.seed);
+  const layout=rng(s.seed^0x4367fa21);
+  const orientation=varied?layout()*TAU:0;
+  const launchTurn=varied?(layout()-.5)*TAU:0;
+  const motionPhase=varied?layout():0;
+  const corridorTurn=2.65+(varied?(motionPhase-.5)*.22:0);
+  const w={s,data,visual,random,effects,orientation,motionPhase,tick:0,t:0,bodies:[],rings:[],particles:[],flashes:[],events:[],count:0,total:0,next:0,
     lastSound:-1,score:[],winner:-1};
   if (ringModes.has(mode)) {
     const dense=denseMode(s), count=dense?clamp(Math.round(s.dense),ringCountRange.min,ringCountRange.max):arenaMode(s)?1:s.rings;
@@ -54,9 +63,12 @@ export function createWorld(s,data=null,visual=true) {
     w.ringSpacing=step;
     w.ending=endingTimes(s);
     if(w.ending){
-      const clearance=Math.asin(Math.min(.99,(s.ballSize+s.thickness/2+1)/radius));
+      const throat=dense&&s.finishAll?radius-s.thickness-3:radius;
+      const clearance=Math.asin(Math.min(.99,(s.ballSize+s.thickness/2+1)/throat));
       w.ending.half=Math.max(s.gap*Math.PI/360,clearance+.025);
       w.ending.spread=Math.min(.068,(w.ending.half-clearance)*.75);
+      w.ending.turn=Math.min(.21,(w.ending.half-clearance-w.ending.spread)*.65)
+        * (s.finaleSpin??100)/100*s.direction;
     }
     if(dense||!closedMode(s)&&outer+2*s.ballSize+s.thickness/2>W/2-21){
       if(!dense&&mode!=='escapeRace')w.camera={x:X,y:Y,zoom:Math.min(1,250/outer)};
@@ -69,7 +81,10 @@ export function createWorld(s,data=null,visual=true) {
     }
     w.rings=Array.from({length:count},(_,i)=>{
       const r=radius+i*step, isMaze=mode==='maze';
-      const phase=isMaze?(i%2?1:-1)*.7+(i%3)*1.35:dense?1.50+Math.floor(i/w.corridor)*2.65+Math.sin(i*.075)*.085+Math.sin(i*2.399+s.seed)*.036:i===0?-.40:random()*TAU;
+      const phase=orientation+(isMaze?(i%2?1:-1)*.7+(i%3)*1.35
+        :dense?1.50+Math.floor(i/w.corridor)*corridorTurn
+          +Math.sin(i*.075+orientation)*.085+Math.sin(i*2.399+s.seed)*.036
+        :i===0?-.40:random()*TAU);
       const aperture=s.gap*Math.PI/360;
       const gap=aperture*(dense?1+Math.sin(i*.137)*.12:isMaze?(i%3===0?.92:1.08):1);
       const minimum=s.passable>0&&passableModes.has(mode)?Math.asin(Math.min(.99,(s.ballSize+s.thickness/2+1)/r)):0;
@@ -84,11 +99,12 @@ export function createWorld(s,data=null,visual=true) {
     w.goal=mode==='elimination'?w.total:goal;
     w.dense=dense;
     for(let i=0;i<s.balls;i++){
-      const start=.60+i*2.399+random()*.10;
+      const start=.60+launchTurn+i*2.399+random()*.10;
       const r=Math.min(s.ballSize, i===0?30:Math.max(9,radius*.13));
       const b=addBody(w,X+Math.cos(start)*Math.min(radius*.35,i*16),Y+Math.sin(start)*Math.min(radius*.35,i*16),r,i);
       b.vx=Math.cos(start)*440*s.speed; b.vy=-Math.sin(start)*440*s.speed;
       b.next=0; b.entered=new Set();b.gates=new Set();
+      b.streak=0;
     }
   } else if(industrialModes.has(mode)) {
     createMechanism(w);
@@ -101,12 +117,13 @@ export function addBody(w,x,y,r,i=w.bodies.length) {
   const b={x,y,r,i,vx:0,vy:0,on:true,trail:[],hue:hue(w.s,i*6),points:0};
   w.bodies.push(b); return b;
 }
-export function event(w,kind,x,y,progress=0, strength=1, i=0, actor) {
+export function event(w,kind,x,y,progress=0, strength=1, i=0, actor, allRingsPassed=false) {
   if(kind==='hit') {
     if(w.t-w.lastSound<.055) return;
     w.lastSound=w.t;
   }
   const e={t:w.t,kind,x,y,p:progress,strength:clamp(strength,0,1),i,actor};
+  if(allRingsPassed)e.allRingsPassed=true;
   w.events.push(e);
   if(w.visual&&kind!=='note'&&kind!=='gap'){
     if(w.flashes.length>36)w.flashes.shift();
@@ -140,11 +157,15 @@ function prepareEnding(w){
   ending.angle=Math.atan2(dy+b.vy*time+.5*w.s.gravity*time*time,dx+b.vx*time);
   ending.clock=spinTime(w,ending.start);
 }
+function finaleDirection(ending,time){
+  const elapsed=Math.max(0,time-ending.aligned);
+  return ending.angle+ending.turn*easedFraction(elapsed,0,1.3)*Math.sin(elapsed*1.45);
+}
 export function rotateGap(w,r,time=w.t){
   const ending=w.ending;
   if(!ending||ending.angle===undefined||time<=ending.start)return r.a+r.omega*spinTime(w,time);
   const target=ending.angle+r.endOffset;
-  if(time>=ending.aligned)return target;
+  if(time>=ending.aligned)return finaleDirection(ending,time)+r.endOffset;
   const delta=spinTime(w,time)-ending.clock;
   const atStart=r.a+r.omega*ending.clock;
   const blend=easedFraction(time,ending.start,ending.aligned);
@@ -158,13 +179,22 @@ export function gapHalf(w,r,time=w.t){
   return r.half+(ending.half-r.half)*easedFraction(time,ending.start,ending.aligned);
 }
 const goalProgress=(w,count)=>count<=w.goal?count/w.goal:0;
+function recordRingPass(w,r,b,count,strength){
+  b.streak=w.t-(b.lastPass??-Infinity)<=streakWindow?b.streak+1:1;
+  b.lastPass=w.t;
+  event(w,'break',b.x,b.y,goalProgress(w,count),strength,r.i,b.i,count===w.total);
+}
 function breakRing(w,r,b) {
   if(r.dead)return;
   r.dead=true;w.count++;
   while(w.rings[w.next]?.dead)w.next++;
   const major=!w.dense||(w.count-1)%Math.max(1,Math.floor(w.goal/55))===0||w.count===w.goal;
-  event(w,'break',b.x,b.y,goalProgress(w,w.count),major?1:.28,r.i);
+  recordRingPass(w,r,b,w.count,major?1:.28);
   if(!major)return;
+  if(w.finish?.rushing){
+    if(w.finish.lastBurst===w.tick)return;
+    w.finish.lastBurst=w.tick;
+  }
   burst(w,b.x,b.y,r.i,w.s.mode==='shatter'?62:26,1.1);
   if(w.s.mode==='shatter')for(let j=0;j<9;j++){
     const a=j*TAU/9+w.t;
@@ -176,6 +206,19 @@ function recoverSpeed(b,target) {
   if(speed>target*1.8){b.vx*=target*1.8/speed;b.vy*=target*1.8/speed;}
   if(speed>1&&speed<target*.75){b.vx*=target*.75/speed;b.vy*=target*.75/speed;}
   if(speed<=1){b.vx=target*.7;b.vy=-target*.65;}
+}
+function setRingSpeed(w,b){
+  const age=w.t-(b.lastPass??-Infinity);
+  if(age>streakWindow)b.streak=0;
+  const pass=(w.s.passBoost??defaults.passBoost)/100*(1-easedFraction(age,0,.36));
+  const combo=(w.s.streakBoost??defaults.streakBoost)/100*(1-Math.exp(-Math.max(0,b.streak-1)/14))
+    *(1-easedFraction(age,.14,streakWindow));
+  const multiplier=1+pass+combo;
+  const change=multiplier/(b.passSpeedMultiplier??1);
+  // Recalculate a bounded multiplier instead of stacking impulses in dense rings.
+  b.vx*=change;b.vy*=change;
+  b.passSpeedMultiplier=multiplier;
+  recoverSpeed(b,450*w.s.speed*multiplier);
 }
 function frameRings(w,dt){
   const ball=w.bodies[0], camera=w.camera;
@@ -192,7 +235,10 @@ function moveBox(w,b,left=21,right=W-21,top=86,bottom=H-75) {
   if(b.x>right-b.r){b.x=right-b.r;if(b.vx>0){b.vx*=-w.s.bounce;hit=true;}}
   if(b.y<top+b.r){b.y=top+b.r;if(b.vy<0){b.vy*=-w.s.bounce;hit=true;}}
   if(b.y>bottom-b.r){b.y=bottom-b.r;if(b.vy>0){b.vy*=-w.s.bounce;hit=true;}}
-  if(hit)event(w,'hit',b.x,b.y,0,.5,b.i);
+  if(hit){
+    if(b.streak!==undefined)b.streak=0;
+    event(w,'hit',b.x,b.y,0,.5,b.i);
+  }
 }
 function arcContact(w,b,r,before,after,wall) {
   const dx=b.x-X,dy=b.y-Y;
@@ -222,6 +268,7 @@ function arcContact(w,b,r,before,after,wall) {
   b.x+=nx*(penetration+.002);b.y+=ny*(penetration+.002);
   const relative=(b.vx-sx)*nx+(b.vy-sy)*ny;
   if(relative>=-1)return;
+  b.streak=0;
   const incomingSpeed=Math.hypot(b.vx,b.vy);
   const impulse=(1+w.s.bounce)*relative;
   b.vx-=impulse*nx;b.vy-=impulse*ny;
@@ -260,6 +307,13 @@ function candidates(w,b,before,after,clearance){
     return left;
   };
   return [find(near,false),find(far,true)-1];
+}
+function passRaceRing(w,r,b){
+  b.next++;
+  recordRingPass(w,r,b,b.next,1);
+  if(b.next===w.goal&&w.winner<0)w.winner=b.i;
+  w.count=Math.max(w.count,b.next);
+  burst(w,b.x,b.y,b.i*7,18,1,b.i);
 }
 function processGaps(w,b,first,last,before,after,wall,time) {
   const {mode}=w.s, race=mode==='escapeRace', bound=b.r+wall;
@@ -303,18 +357,64 @@ function processGaps(w,b,first,last,before,after,wall,time) {
       }
       return;
     }
-    if(race){
-      b.next++;
-      event(w,'break',b.x,b.y,goalProgress(w,b.next),1,i,b.i);
-      if(b.next===w.goal&&w.winner<0)w.winner=b.i;
-      w.count=Math.max(w.count,b.next);
-      burst(w,b.x,b.y,b.i*7,18,1,b.i);
-    }else breakRing(w,r,b);
+    if(race)passRaceRing(w,r,b);
+    else breakRing(w,r,b);
   }
+}
+function startFinish(w,race,wall){
+  if(!w.s.finishAll||!w.ending||w.ending.angle===undefined)return null;
+  const start=Math.max(w.ending.aligned,w.s.duration-Math.min(6,w.s.duration*.52));
+  if(w.t<start)return null;
+  const leader=w.bodies.reduce((best,b)=>b.on&&(!best||race&&b.next>best.next)?b:best,null);
+  const first=w.rings[race?leader?.next:w.next];
+  if(!leader||!first)return null;
+  const end=w.s.duration-Math.min(.50,w.s.duration*.12);
+  const lead=Math.min(.44,(end-start)*.26);
+  const bound=leader.r+wall;
+  const entryRadius=Math.min(w.dense?110:Infinity,first.r-bound-2);
+  const exitRadius=w.dense?entryRadius+65:w.rings.at(-1).r+bound+3;
+  return w.finish={leader,x:leader.x,y:leader.y,clock:w.t,entryRadius,exitRadius,approachEnd:start+lead,
+    end,scroll:w.ringScroll};
+}
+function stepFinish(w,dt,race,wall){
+  const f=w.finish||startFinish(w,race,wall);
+  if(!f||f.done)return null;
+  const b=f.leader, direction=finaleDirection(w.ending,w.t);
+  const prevX=b.x,prevY=b.y;
+  if(w.t<f.approachEnd){
+    // Approach from the inside before starting the outward sweep.
+    const blend=easedFraction(w.t,f.clock,Math.max(f.clock+STEP,f.approachEnd));
+    b.x=f.x+(X+Math.cos(direction)*f.entryRadius-f.x)*blend;
+    b.y=f.y+(Y+Math.sin(direction)*f.entryRadius-f.y)*blend;
+  }else{
+    f.rushing=true;
+    const t=clamp((w.t-f.approachEnd)/(f.end-f.approachEnd),0,1);
+    const progress=t*(.16+.84*t);
+    const radius=f.entryRadius+(f.exitRadius-f.entryRadius)*progress;
+    b.x=X+Math.cos(direction)*radius;
+    b.y=Y+Math.sin(direction)*radius;
+    if(w.dense){
+      w.ringScroll=f.scroll+(w.total-f.scroll)*progress;
+      w.previousScroll=w.ringScroll;
+    }
+    // The runner stays centered in the common opening. Sweep all crossed
+    // radii, even when several arcs go by within a single simulation tick.
+    const clearedRadius=radius+(w.dense?b.r:-b.r)-wall;
+    let ring;
+    while((ring=w.rings[race?b.next:w.next])&&ring.r<=clearedRadius){
+      b.gates.delete(ring.i);b.entered.delete(ring.i);
+      if(race)passRaceRing(w,ring,b);
+      else breakRing(w,ring,b);
+    }
+    if(t===1){f.done=true;f.rushing=false;}
+  }
+  b.vx=(b.x-prevX)/dt;b.vy=(b.y-prevY)/dt;
+  return b;
 }
 function stepRings(w,dt) {
   prepareEnding(w);
   const {s}=w, race=s.mode==='escapeRace', wall=s.thickness/2;
+  const runner=stepFinish(w,dt,race,wall);
   if(s.mode==='shrink'){
     const r=w.rings[0], old=r.r;
     w.minRadius=Math.max(48,Math.max(...w.bodies.map(b=>b.r))*2.5+wall);
@@ -322,24 +422,25 @@ function stepRings(w,dt) {
     r.radialSpeed=(r.r-old)/dt;
   }
   let scrollSpeed=0;
-  if(w.dense){
-    const lag=w.next-w.ringScroll;
+  if(w.dense&&!runner){
+    const lag=Math.max(0,w.next-w.ringScroll);
     // Bounded, continuous inward travel. No snapped radii, ball repositioning
     // or count-dependent slowdown after a burst of passages.
     const spacing=w.ringSpacing+.072*lag;
     scrollSpeed=Math.min(lag*32,Math.max(800,900*s.speed)/spacing);
   }
-  for(const b of w.bodies)if(b.on)recoverSpeed(b,450*s.speed);
-  const fastest=Math.max(0,...w.bodies.filter(b=>b.on).map(b=>Math.hypot(b.vx,b.vy)));
-  const reach=Math.max(98,...w.bodies.filter(b=>b.on).map(b=>Math.hypot(b.x-X,b.y-Y)+b.r));
+  const free=w.bodies.filter(b=>b.on&&b!==runner);
+  for(const b of free)setRingSpeed(w,b);
+  const fastest=Math.max(0,...free.map(b=>Math.hypot(b.vx,b.vy)));
+  const reach=Math.max(98,...free.map(b=>Math.hypot(b.x-X,b.y-Y)+b.r));
   const startRadius=w.dense?denseRadius(w,w.next):0;
   const endRadius=w.dense?denseRadius(w,w.next,Math.min(w.next,w.ringScroll+scrollSpeed*dt)):0;
   const surface=(startRadius-endRadius)/dt+reach*Math.abs(s.spin)*1.8;
   const sub=Math.ceil(Math.max(1,(fastest+surface)*dt/Math.min(w.ringSpacing*.35,Math.max(1,w.s.ballSize*.3))));
   const h=dt/sub;w.contactStep=h;
   for(let k=0;k<sub;k++){
-    if(w.dense){w.previousScroll=w.ringScroll;w.ringScroll=Math.min(w.next,w.ringScroll+scrollSpeed*h);}
-    for(const b of w.bodies){
+    if(w.dense&&!runner){w.previousScroll=w.ringScroll;w.ringScroll=Math.max(w.ringScroll,Math.min(w.next,w.ringScroll+scrollSpeed*h));}
+    for(const b of free){
       if(!b.on)continue;
       const oldD=Math.hypot(b.x-X,b.y-Y), time=w.t-dt+h*(k+1);
       b.vy+=s.gravity*h;b.x+=b.vx*h;b.y+=b.vy*h;
@@ -371,7 +472,7 @@ function stepRings(w,dt) {
       else if(b.on)moveBox(w,b);
     }
   }
-  if(!race)for(let i=0;i<w.bodies.length;i++)for(let j=i+1;j<w.bodies.length;j++)ballsContact(w,w.bodies[i],w.bodies[j]);
+  if(!race)for(let i=0;i<free.length;i++)for(let j=i+1;j<free.length;j++)ballsContact(w,free[i],free[j]);
   if(w.visual&&w.dense&&w.impacts.length&&w.t-w.impacts[0].t>.36)w.impacts.shift();
   if(w.camera&&w.visual)frameRings(w,dt);
 }
@@ -555,7 +656,8 @@ function stepPattern(w){
   if(s.mode==='poly'){
     for(let i=0;i<s.balls;i++){
       const step=period*6/(i+3);
-      if(Math.floor(t/step)>Math.floor((t-STEP)/step))event(w,'note',X,Y,0,.7,i);
+      const phase=w.orientation/TAU;
+      if(Math.floor(t/step+phase)>Math.floor((t-STEP)/step+phase))event(w,'note',X,Y,0,.7,i);
     }
   }else if(s.mode==='spiro'){
     if(Math.floor(t/(period/2))>Math.floor((t-STEP)/(period/2)))event(w,'note',X,Y,0,.45,Math.floor(t/(period/2))%8);
